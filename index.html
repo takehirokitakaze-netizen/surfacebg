@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>風景ディスプレイ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200;300;400&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--glass:rgba(8,12,18,.45);--ink:#fff;--sub:rgba(255,255,255,.74);--acc:#ffd36b;--cool:#8fc8ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#05070a;color:var(--ink);font:16px/1.5 "Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif;overflow:hidden}
+body.idle{cursor:none}
+.num{font-family:"Inter Tight","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="idle">
+
+<style>
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 2s ease}
+video.on{opacity:1}
+.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.5),transparent 42%),linear-gradient(to bottom,rgba(0,0,0,.32),transparent 26%)}
+</style>
+<style>
+#ytWrap{position:fixed;inset:0;overflow:hidden;background:#000;display:none}
+#ytWrap.on{display:block}
+#ytWrap iframe,#ytp{position:absolute;left:50%;top:50%;width:max(100vw,177.78vh);height:max(100vh,56.25vw);transform:translate(-50%,-50%) scale(1.12);border:0;pointer-events:none}
+</style>
+<div id="ytWrap"><div id="ytp"></div></div>
+<video id="v0" muted playsinline preload="auto"></video>
+<video id="v1" muted playsinline preload="auto"></video>
+<div class="shade"></div>
+
+<style>
+#clock{position:fixed;top:clamp(16px,4vh,44px);right:clamp(16px,4vw,52px);text-align:right;text-shadow:0 2px 14px rgba(0,0,0,.55);transition:opacity .8s}
+#clock.off{opacity:0}
+#time{font-weight:200;font-size:clamp(52px,7.5vw,96px);line-height:1;letter-spacing:-.02em}
+#date{font-size:clamp(15px,1.6vw,20px);color:var(--sub);margin-top:6px}
+#mini{font-size:clamp(15px,1.6vw,20px);margin-top:2px}
+</style>
+<div id="clock">
+  <div id="time" class="num"></div>
+  <div id="date"></div>
+  <div id="mini"></div>
+</div>
+
+<style>
+#weather{position:fixed;left:clamp(16px,4vw,56px);bottom:clamp(16px,6vh,64px);width:min(560px,calc(100vw - 32px));padding:26px 30px 22px;border-radius:26px;background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);border:1px solid rgba(255,255,255,.12);opacity:0;transform:translateY(18px);transition:opacity 1.2s ease,transform 1.2s ease;pointer-events:none}
+#weather.on{opacity:1;transform:none}
+.now{display:flex;align-items:center;gap:18px}
+#wTemp{font-weight:200;font-size:clamp(68px,10vw,118px);line-height:.95;letter-spacing:-.03em}
+#wDesc{font-size:clamp(20px,2.2vw,26px);font-weight:500}
+#wPlace,#wMeta{color:var(--sub);font-size:15px}
+#wDay{display:flex;flex-wrap:wrap;gap:6px 22px;margin:16px 0 14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.16);font-size:16px;color:var(--sub)}
+#wDay b{color:var(--ink);font-weight:400;font-size:20px;margin-left:4px}
+#wDay .hi{color:#ffb08a}#wDay .lo{color:var(--cool)}
+#wHours{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;text-align:center}
+.hr{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:14px;color:var(--sub)}
+.hr b{color:var(--ink);font-weight:400;font-size:18px}
+.hr small{color:var(--cool);font-size:13px}
+#wErr{font-size:14px;color:#ffb3b3}
+</style>
+<div id="weather" aria-live="polite">
+  <div class="now">
+    <div id="wIcon"></div>
+    <div>
+      <div id="wTemp" class="num">--°</div>
+    </div>
+    <div>
+      <div id="wDesc">天気を取得中…</div>
+      <div id="wPlace"></div>
+    </div>
+  </div>
+  <div id="wMeta"></div>
+  <div id="wDay"></div>
+  <div id="wHours" class="num"></div>
+  <div id="wErr"></div>
+</div>
+
+<style>
+#cap{position:fixed;right:clamp(16px,4vw,52px);bottom:clamp(16px,6vh,64px);max-width:44vw;text-align:right;font-size:clamp(15px,1.6vw,20px);color:var(--sub);text-shadow:0 2px 10px rgba(0,0,0,.6);opacity:0;transition:opacity 1.5s}
+#cap.on{opacity:1}
+</style>
+<div id="cap"></div>
+
+<style>
+#bar{position:fixed;top:clamp(16px,4vh,40px);left:clamp(16px,4vw,48px);display:flex;flex-wrap:wrap;gap:10px;opacity:0;transition:opacity .4s;pointer-events:none}
+#bar.on{opacity:1;pointer-events:auto}
+.btn{min-height:48px;padding:0 20px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(8,12,18,.55);color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.btn:hover{background:rgba(30,36,46,.7)}
+.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.main{background:var(--acc);color:#1a1405;border-color:var(--acc);font-weight:500}
+</style>
+<div id="bar">
+  <button class="btn" id="bNext">次の動画</button>
+  <button class="btn" id="bWeather">天気を見る</button>
+  <button class="btn" id="bSet">設定</button>
+  <button class="btn" id="bFull">全画面</button>
+</div>
+
+<style>
+#start{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 30% 20%,#1d3a4a,transparent 60%),radial-gradient(ellipse at 80% 90%,#3a2a1a,transparent 55%),#05070a;cursor:default}
+#start[hidden]{display:none}
+.card{max-width:560px;text-align:center}
+.card h1{font-weight:300;font-size:clamp(32px,5vw,48px);line-height:1.1;margin:0 0 14px}
+.card p{color:var(--sub);margin:0 0 26px}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+#startMsg{margin-top:18px;min-height:1.5em;color:var(--acc)}
+</style>
+<div id="start">
+  <div class="card">
+    <h1>風景ディスプレイ</h1>
+    <p>YouTubeの動画・再生リスト、または手元の動画フォルダを、音なしで次々に流します。<br>天気は数分おきに左下へ表示されます。画面をタップすると操作ボタンが出ます。</p>
+    <div class="row">
+      <button class="btn main" id="ytGo">YouTubeで流す</button>
+      <button class="btn" id="ytEdit">YouTubeのURLを設定</button>
+    </div>
+    <p id="fileNote" class="hint" hidden>※ このページをパソコン内のファイルとして開いている場合、YouTubeは再生できません。ネット上（GitHub Pagesなど）に置いたページから開いてください。</p>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="resume" hidden>前回のフォルダで開始</button>
+      <button class="btn" id="pick">動画フォルダを選ぶ</button>
+      <button class="btn" id="noVid">天気だけで試す</button>
+    </div>
+    <div id="startMsg"></div>
+    <input type="file" id="fb" webkitdirectory multiple hidden>
+  </div>
+</div>
+
+<style>
+dialog{border:0;border-radius:22px;padding:26px 28px;width:min(520px,calc(100vw - 32px));background:#121820;color:#fff}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 16px;font-weight:400;font-size:24px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px 14px;align-items:center}
+.f label{color:var(--sub);font-size:15px}
+.f input[type=number],.f input[type=text]{width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b1016;color:#fff;font-size:16px}
+.f textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b1016;color:#fff;font-size:15px;resize:vertical}
+.f input[type=checkbox]{width:24px;height:24px;justify-self:start;accent-color:var(--acc)}
+.f .wide{grid-column:1/-1}
+.hint{font-size:13px;color:var(--sub);margin:10px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:20px}
+</style>
+<dialog id="dlg">
+  <h2>設定</h2>
+  <div class="f">
+    <label for="sYt" class="wide">YouTubeのURL（1行に1つ。動画でも再生リストでも可）</label>
+    <textarea id="sYt" class="wide" rows="5" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
+    <label for="sPlace">地点の表示名</label><input type="text" id="sPlace">
+    <label for="sLat">緯度</label><input type="number" id="sLat" step="0.01">
+    <label for="sLon">経度</label><input type="number" id="sLon" step="0.01">
+    <label for="sEvery">天気を出す間隔（分）</label><input type="number" id="sEvery" min="1" max="120">
+    <label for="sShow">天気を出しておく時間（秒）</label><input type="number" id="sShow" min="5" max="600">
+    <label for="sMax">1本の最大再生時間（分・0で最後まで）</label><input type="number" id="sMax" min="0" max="120">
+    <label for="sShuf">順番をシャッフル</label><input type="checkbox" id="sShuf">
+    <label for="sClock">時計と気温を右上に常に表示</label><input type="checkbox" id="sClock">
+    <label for="sCap">動画のファイル名を右下に出す</label><input type="checkbox" id="sCap">
+  </div>
+  <p class="hint">初期値は大阪市（34.69, 135.50）です。別の場所にするときは、Googleマップで場所を右クリックすると出る緯度・経度を入れてください。</p>
+  <div class="acts">
+    <button class="btn" id="sFolder">動画フォルダを選び直す</button>
+    <button class="btn" id="sCancel">閉じる</button>
+    <button class="btn main" id="sSave">保存</button>
+  </div>
+</dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const DEF={yt:'',place:'大阪市',lat:34.69,lon:135.50,every:5,show:20,maxMin:0,shuffle:true,clock:true,caption:true};
+let S={...DEF};
+try{Object.assign(S,JSON.parse(localStorage.getItem('fk-set')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('fk-set',JSON.stringify(S))}catch(e){}};
+
+/* ---- フォルダの記憶（IndexedDB） ---- */
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('fk',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function putH(h){try{const db=await idb();db.transaction('h','readwrite').objectStore('h').put(h,'dir')}catch(e){}}
+async function getH(){try{const db=await idb();return await new Promise(r=>{const q=db.transaction('h').objectStore('h').get('dir');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(e){return null}}
+
+/* ---- 動画 ---- */
+const EXT=/\.(mp4|webm|m4v|mov)$/i;
+const vids=[$('#v0'),$('#v1')];
+let files=[],order=[],pos=0,cur=0,clipTimer=null,capTimer=null;
+
+async function scan(dir,out=[],depth=0){
+  for await(const [name,h] of dir.entries()){
+    if(h.kind==='file'&&EXT.test(name))out.push(h);
+    else if(h.kind==='directory'&&depth<2)await scan(h,out,depth+1);
+  }
+  return out;
+}
+function makeOrder(){
+  order=files.map((_,i)=>i);
+  if(S.shuffle)for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  pos=0;
+}
+let fails=0,mode='file';
+function armClip(){clearTimeout(clipTimer);if(S.maxMin>0)clipTimer=setTimeout(playNext,S.maxMin*60000)}
+async function playNext(){
+  if(mode==='yt'){ytSkip();return}
+  if(!files.length)return;
+  if(pos>=order.length)makeOrder();
+  const item=files[order[pos++]];
+  const nv=vids[1-cur],ov=vids[cur];
+  try{
+    const f=await item.getFile();
+    if(nv.dataset.url)URL.revokeObjectURL(nv.dataset.url);
+    const u=URL.createObjectURL(f);nv.dataset.url=u;nv.src=u;nv.muted=true;
+    await nv.play();fails=0;
+  }catch(e){
+    console.log('再生できない動画:',item.name,e);
+    if(++fails<files.length)setTimeout(playNext,500);
+    return;
+  }
+  nv.classList.add('on');ov.classList.remove('on');
+  setTimeout(()=>{if(ov!==vids[cur])ov.pause()},2200);
+  cur=1-cur;
+  showCaption(item.name);
+  armClip();
+}
+
+/* ---- YouTube ---- */
+const shuffleArr=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function parseYT(t){
+  return (t||'').split(/\s+/).filter(Boolean).map(s=>{
+    let m=s.match(/[?&]list=([\w-]+)/);if(m)return{list:m[1]};
+    m=s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/);if(m)return{v:m[1]};
+    if(/^[\w-]{11}$/.test(s))return{v:s};
+    return null;
+  }).filter(Boolean);
+}
+let yt=null,ytQ=[],ytI=-1,ytApi=null,lastVid='',ytErr=0;
+function loadYTApi(){
+  if(ytApi)return ytApi;
+  ytApi=new Promise((res,rej)=>{
+    window.onYouTubeIframeAPIReady=res;
+    const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=rej;
+    document.head.appendChild(s);
+  });
+  return ytApi;
+}
+function ytNext(){
+  if(!yt||!ytQ.length)return;
+  ytI=(ytI+1)%ytQ.length;
+  if(ytI===0&&S.shuffle&&ytQ.length>1)shuffleArr(ytQ);
+  const e=ytQ[ytI];
+  if(e.list){
+    yt.loadPlaylist({list:e.list,listType:'playlist',index:0});
+    setTimeout(()=>{try{yt.setShuffle(S.shuffle);yt.setLoop(false)}catch(_){}} ,2000);
+  }else yt.loadVideoById(e.v);
+}
+function ytSkip(){
+  if(!yt)return;
+  const e=ytQ[ytI];
+  if(e&&e.list){
+    try{const pl=yt.getPlaylist()||[],i=yt.getPlaylistIndex();if(i>=0&&i<pl.length-1){yt.nextVideo();return}}catch(_){}
+  }
+  ytNext();
+}
+function ytState(ev){
+  if(ev.data===YT.PlayerState.ENDED){
+    const e=ytQ[ytI];
+    if(e&&e.list){try{if(yt.getPlaylistIndex()<(yt.getPlaylist()||[]).length-1)return}catch(_){}}
+    ytNext();
+  }
+  if(ev.data===YT.PlayerState.PLAYING){
+    ytErr=0;yt.mute();
+    const d=yt.getVideoData();
+    if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip()}
+  }
+}
+function ytError(){
+  if(++ytErr>15){$('#cap').textContent='YouTubeの動画を再生できませんでした（埋め込み禁止の動画か、ページの置き場所の問題です）';$('#cap').classList.add('on');return}
+  setTimeout(ytSkip,800);
+}
+async function startYT(){
+  ytQ=parseYT(S.yt);
+  if(!ytQ.length){openSet();return}
+  if(S.shuffle)shuffleArr(ytQ);
+  msg('YouTubeを読み込んでいます…');
+  try{await loadYTApi()}catch(e){msg('YouTubeを読み込めませんでした（ネット接続を確認してください）');return}
+  mode='yt';ytI=-1;
+  $('#ytWrap').classList.add('on');
+  if(!yt){
+    const f0=ytQ[0];
+    const q=new URLSearchParams({enablejsapi:1,autoplay:1,mute:1,controls:0,rel:0,playsinline:1,iv_load_policy:3,disablekb:1,fs:0,origin:location.origin,widget_referrer:location.href});
+    if(f0.list)q.set('list',f0.list);
+    const fr=document.createElement('iframe');
+    fr.id='ytp';fr.allow='autoplay; encrypted-media; picture-in-picture';
+    fr.referrerPolicy='strict-origin-when-cross-origin';
+    fr.src='https://www.youtube.com/embed/'+(f0.list?'videoseries':f0.v)+'?'+q;
+    $('#ytp').replaceWith(fr);
+    yt=new YT.Player(fr,{events:{onReady:()=>{yt.mute();ytNext()},onStateChange:ytState,onError:ytError}});
+  }else ytNext();
+  begin();
+}
+vids.forEach(v=>{
+  v.addEventListener('ended',()=>{if(v===vids[cur])playNext()});
+  v.addEventListener('error',()=>{if(v===vids[cur])playNext()});
+});
+function showCaption(name){
+  const c=$('#cap');clearTimeout(capTimer);
+  if(!S.caption){c.classList.remove('on');return}
+  c.textContent=name.replace(EXT,'').replace(/[_\-]+/g,' ').trim();
+  c.classList.add('on');capTimer=setTimeout(()=>c.classList.remove('on'),9000);
+}
+
+/* ---- 時計 ---- */
+const WD='日月火水木金土';
+function tick(){
+  const n=new Date();
+  $('#time').textContent=n.getHours()+':'+String(n.getMinutes()).padStart(2,'0');
+  $('#date').textContent=`${n.getMonth()+1}月${n.getDate()}日（${WD[n.getDay()]}）`;
+}
+setInterval(tick,1000);tick();
+
+/* ---- 天気（Open-Meteo・キー不要） ---- */
+const WC={0:['快晴','sun'],1:['晴れ','sun'],2:['晴れ時々くもり','partly'],3:['くもり','cloud'],45:['霧','fog'],48:['霧','fog'],51:['霧雨','rain'],53:['霧雨','rain'],55:['強い霧雨','rain'],56:['着氷性の霧雨','rain'],57:['着氷性の霧雨','rain'],61:['小雨','rain'],63:['雨','rain'],65:['大雨','rain'],66:['着氷性の雨','rain'],67:['着氷性の雨','rain'],71:['小雪','snow'],73:['雪','snow'],75:['大雪','snow'],77:['霧雪','snow'],80:['にわか雨','rain'],81:['にわか雨','rain'],82:['激しいにわか雨','rain'],85:['にわか雪','snow'],86:['強いにわか雪','snow'],95:['雷雨','thunder'],96:['ひょうを伴う雷雨','thunder'],99:['ひょうを伴う雷雨','thunder']};
+const SUN='<circle cx="24" cy="24" r="8" fill="#ffd36b"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M9.9 9.9l4.2 4.2M33.9 33.9l4.2 4.2M9.9 38.1l4.2-4.2M33.9 14.1l4.2-4.2" stroke="#ffd36b" stroke-width="3" stroke-linecap="round"/>';
+const MOON='<path d="M30 7a17 17 0 1 0 11 29A14 14 0 0 1 30 7z" fill="#f3e7b3"/>';
+const CL='<path d="M14 38h22a8 8 0 0 0 0-16 11 11 0 0 0-21-2A9 9 0 0 0 14 38z" fill="#e9eef5"/>';
+const CLU='<path d="M14 31h22a8 8 0 0 0 0-16 11 11 0 0 0-21-2A9 9 0 0 0 14 31z" fill="#e9eef5"/>';
+const ICONS={
+  sun:n=>n?MOON:SUN,
+  partly:n=>`<g transform="translate(-5,-7) scale(.78)">${n?MOON:SUN}</g>`+CL,
+  cloud:()=>CL,
+  fog:()=>'<path d="M8 18h32M12 26h28M8 34h30" stroke="#e9eef5" stroke-width="3" stroke-linecap="round"/>',
+  rain:()=>CLU+'<path d="M17 36l-2 6M25 36l-2 6M33 36l-2 6" stroke="#8fc8ff" stroke-width="3" stroke-linecap="round"/>',
+  snow:()=>CLU+'<g fill="#fff"><circle cx="16" cy="39" r="2.4"/><circle cx="24" cy="43" r="2.4"/><circle cx="32" cy="39" r="2.4"/></g>',
+  thunder:()=>CLU+'<path d="M26 30l-7 10h5l-3 7 10-12h-5l3-5z" fill="#ffd36b"/>'
+};
+const icon=(k,night,s)=>`<svg viewBox="0 0 48 48" width="${s}" height="${s}" aria-hidden="true">${(ICONS[k]||ICONS.cloud)(night)}</svg>`;
+
+let W=null;
+async function loadWeather(){
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.lat}&longitude=${S.lon}`+
+    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day'+
+    '&hourly=temperature_2m,weather_code,precipitation_probability,is_day'+
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'+
+    '&timezone=auto&forecast_days=2&wind_speed_unit=ms';
+  try{
+    const r=await fetch(u);if(!r.ok)throw new Error(r.status);
+    W=await r.json();W.at=Date.now();renderWeather();
+  }catch(e){
+    $('#wErr').textContent='天気を取得できませんでした（ネット接続を確認してください）';
+  }
+}
+function renderWeather(){
+  const c=W.current,d=W.daily,h=W.hourly;
+  const [txt,k]=WC[c.weather_code]||['—','cloud'];
+  $('#wIcon').innerHTML=icon(k,!c.is_day,92);
+  $('#wTemp').textContent=Math.round(c.temperature_2m)+'°';
+  $('#wDesc').textContent=txt;
+  $('#wPlace').textContent=S.place+'　今日';
+  $('#wMeta').textContent=`体感 ${Math.round(c.apparent_temperature)}°　湿度 ${c.relative_humidity_2m}%　風 ${(+c.wind_speed_10m).toFixed(1)}m/s`;
+  $('#wDay').innerHTML=`<span>最高<b class="hi num">${Math.round(d.temperature_2m_max[0])}°</b></span><span>最低<b class="lo num">${Math.round(d.temperature_2m_min[0])}°</b></span><span>降水確率<b class="num">${d.precipitation_probability_max[0]??'—'}%</b></span>`;
+  let i=h.time.findIndex(t=>t>c.time);if(i<0)i=0;
+  let out='';
+  for(let n=0;n<6;n++){
+    const j=i+n*3;if(j>=h.time.length)break;
+    const kk=(WC[h.weather_code[j]]||['','cloud'])[1];
+    out+=`<div class="hr"><span>${+h.time[j].slice(11,13)}時</span>${icon(kk,!h.is_day[j],34)}<b>${Math.round(h.temperature_2m[j])}°</b><small>☂${h.precipitation_probability[j]??0}%</small></div>`;
+  }
+  $('#wHours').innerHTML=out;
+  $('#wErr').textContent='';
+  $('#mini').textContent=`${Math.round(c.temperature_2m)}°　${txt}`;
+}
+let wTimer=null;
+function schedule(){clearInterval(wTimer);wTimer=setInterval(showWeather,Math.max(1,S.every)*60000)}
+async function showWeather(){
+  if(!W||Date.now()-W.at>30*60000)await loadWeather();
+  const p=$('#weather');p.classList.add('on');
+  clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('on'),Math.max(5,S.show)*1000);
+}
+setInterval(()=>{if(W&&Date.now()-W.at>30*60000)loadWeather()},5*60000);
+
+/* ---- 画面を消さない ---- */
+let lock=null;
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('#start').hidden)wake()});
+
+/* ---- 開始 ---- */
+function toFile(){mode='file';if(yt){try{yt.stopVideo()}catch(_){}}}
+const msg=t=>{$('#startMsg').textContent=t};
+function applyView(){$('#clock').classList.toggle('off',!S.clock)}
+function goFull(){try{const p=document.documentElement.requestFullscreen();if(p)p.catch(()=>{})}catch(e){}}
+function begin(){
+  $('#start').hidden=true;goFull();wake();applyView();
+  if(mode==='file'){
+    $('#ytWrap').classList.remove('on');
+    files.sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+    makeOrder();playNext();
+  }
+  showWeather();schedule();
+}
+async function useDir(h){
+  msg('動画を探しています…');
+  try{files=await scan(h)}catch(e){msg('フォルダを読めませんでした。選び直してください');return}
+  if(!files.length){msg('このフォルダに動画（mp4 / webm）が見つかりませんでした');return}
+  toFile();begin();
+}
+async function pickFolder(){
+  if(window.showDirectoryPicker){
+    try{const h=await showDirectoryPicker({id:'fukei',mode:'read'});await putH(h);await useDir(h)}catch(e){}
+  }else $('#fb').click();
+}
+$('#pick').onclick=pickFolder;
+$('#fb').onchange=e=>{
+  files=[...e.target.files].filter(f=>EXT.test(f.name)).map(f=>({name:f.name,getFile:async()=>f}));
+  if(!files.length){msg('動画が見つかりませんでした');return}
+  toFile();begin();
+};
+$('#noVid').onclick=()=>{files=[];toFile();begin();document.body.style.background='radial-gradient(ellipse at 30% 20%,#1d3a4a,transparent 60%),#05070a'};
+$('#resume').onclick=async()=>{
+  const h=await getH();if(!h)return;
+  try{
+    let p=await h.queryPermission({mode:'read'});
+    if(p!=='granted')p=await h.requestPermission({mode:'read'});
+    if(p!=='granted'){msg('フォルダの読み取りを許可してください');return}
+    await useDir(h);
+  }catch(e){msg('前回のフォルダを開けませんでした。選び直してください')}
+};
+$('#ytGo').onclick=startYT;
+$('#ytEdit').onclick=()=>openSet();
+if(location.protocol==='file:')$('#fileNote').hidden=false;
+getH().then(h=>{if(h){const b=$('#resume');b.hidden=false;b.textContent=`前回のフォルダ「${h.name}」で開始`}});
+loadWeather();
+
+/* ---- 操作ボタン ---- */
+let idleT=null;
+function wakeUi(){
+  if(!$('#start').hidden||$('#dlg').open)return;
+  document.body.classList.remove('idle');$('#bar').classList.add('on');
+  clearTimeout(idleT);idleT=setTimeout(()=>{document.body.classList.add('idle');$('#bar').classList.remove('on')},5000);
+}
+['pointermove','pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,wakeUi));
+$('#bNext').onclick=()=>playNext();
+$('#bWeather').onclick=()=>showWeather();
+$('#bFull').onclick=()=>{document.fullscreenElement?document.exitFullscreen().catch(()=>{}):goFull()};
+
+/* ---- 設定 ---- */
+const F={sPlace:'place',sLat:'lat',sLon:'lon',sEvery:'every',sShow:'show',sMax:'maxMin'};
+const C={sShuf:'shuffle',sClock:'clock',sCap:'caption'};
+function openSet(){
+  $('#sYt').value=S.yt;
+  for(const id in F)$('#'+id).value=S[F[id]];
+  for(const id in C)$('#'+id).checked=S[C[id]];
+  $('#dlg').showModal();
+}
+$('#bSet').onclick=openSet;
+$('#sCancel').onclick=()=>$('#dlg').close();
+$('#sSave').onclick=()=>{
+  const oldLoc=S.lat+','+S.lon,oldShuf=S.shuffle,oldYt=S.yt;
+  S.yt=$('#sYt').value.trim();
+  if(mode==='yt'&&S.yt!==oldYt){ytQ=parseYT(S.yt);if(S.shuffle)shuffleArr(ytQ);ytI=-1;ytNext()}
+  for(const id in F){const v=$('#'+id).value;S[F[id]]=id==='sPlace'?(v.trim()||DEF.place):(v===''||isNaN(+v)?DEF[F[id]]:+v)}
+  for(const id in C)S[C[id]]=$('#'+id).checked;
+  save();applyView();schedule();
+  if(oldShuf!==S.shuffle){makeOrder()}
+  if(oldLoc!==S.lat+','+S.lon)W=null;
+  $('#dlg').close();showWeather();
+};
+$('#sFolder').onclick=async()=>{$('#dlg').close();if(window.showDirectoryPicker){try{const h=await showDirectoryPicker({id:'fukei',mode:'read'});await putH(h);files=await scan(h);if(files.length){toFile();$('#ytWrap').classList.remove('on');makeOrder();playNext()}}catch(e){}}else $('#fb').click()};
+}
+</script>
+</body>
+</html>
