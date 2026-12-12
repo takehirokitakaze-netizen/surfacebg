@@ -148,6 +148,7 @@ dialog h2{margin:0 0 16px;font-weight:400;font-size:24px}
   <div class="f">
     <label for="sYt" class="wide">YouTubeのURL（1行に1つ。動画でも再生リストでも可）</label>
     <textarea id="sYt" class="wide" rows="5" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
+    <label for="sRid">リモコンID（PCのリモコンページに同じものを入れる）</label><input type="text" id="sRid">
     <label for="sPlace">地点の表示名</label><input type="text" id="sPlace">
     <label for="sLat">緯度</label><input type="number" id="sLat" step="0.01">
     <label for="sLon">経度</label><input type="number" id="sLon" step="0.01">
@@ -231,6 +232,8 @@ function parseYT(t){
     return null;
   }).filter(Boolean);
 }
+let ytFirst=null,autoT=null;
+const ek=e=>e.list?'L'+e.list:'V'+e.v;
 let yt=null,ytQ=[],ytI=-1,ytApi=null,lastVid='',ytErr=0;
 function loadYTApi(){
   if(ytApi)return ytApi;
@@ -243,8 +246,8 @@ function loadYTApi(){
 }
 function ytNext(){
   if(!yt||!ytQ.length)return;
-  ytI=(ytI+1)%ytQ.length;
-  if(ytI===0&&S.shuffle&&ytQ.length>1)shuffleArr(ytQ);
+  const prev=ytI;ytI=(ytI+1)%ytQ.length;
+  if(prev>=0&&ytI===0&&S.shuffle&&ytQ.length>1)shuffleArr(ytQ);
   const e=ytQ[ytI];
   if(e.list){
     yt.loadPlaylist({list:e.list,listType:'playlist',index:0});
@@ -268,7 +271,7 @@ function ytState(ev){
   if(ev.data===YT.PlayerState.PLAYING){
     ytErr=0;yt.mute();
     const d=yt.getVideoData();
-    if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip()}
+    if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip();sendStatus()}
   }
 }
 function ytError(){
@@ -279,6 +282,8 @@ async function startYT(){
   ytQ=parseYT(S.yt);
   if(!ytQ.length){openSet();return}
   if(S.shuffle)shuffleArr(ytQ);
+  if(ytFirst){const k=ek(ytFirst);ytQ=ytQ.filter(x=>ek(x)!==k);ytQ.unshift(ytFirst);ytFirst=null}
+  if(autoT){clearInterval(autoT);autoT=null}
   msg('YouTubeを読み込んでいます…');
   try{await loadYTApi()}catch(e){msg('YouTubeを読み込めませんでした（ネット接続を確認してください）');return}
   mode='yt';ytI=-1;
@@ -445,6 +450,7 @@ const F={sPlace:'place',sLat:'lat',sLon:'lon',sEvery:'every',sShow:'show',sMax:'
 const C={sShuf:'shuffle',sClock:'clock',sCap:'caption'};
 function openSet(){
   $('#sYt').value=S.yt;
+  $('#sRid').value=S.rid;
   for(const id in F)$('#'+id).value=S[F[id]];
   for(const id in C)$('#'+id).checked=S[C[id]];
   $('#dlg').showModal();
@@ -454,6 +460,8 @@ $('#sCancel').onclick=()=>$('#dlg').close();
 $('#sSave').onclick=()=>{
   const oldLoc=S.lat+','+S.lon,oldShuf=S.shuffle,oldYt=S.yt;
   S.yt=$('#sYt').value.trim();
+  const rid=$('#sRid').value.trim().replace(/[^\w-]/g,'');
+  if(rid&&rid!==S.rid){S.rid=rid;connectRemote()}
   if(mode==='yt'&&S.yt!==oldYt){ytQ=parseYT(S.yt);if(S.shuffle)shuffleArr(ytQ);ytI=-1;ytNext()}
   for(const id in F){const v=$('#'+id).value;S[F[id]]=id==='sPlace'?(v.trim()||DEF.place):(v===''||isNaN(+v)?DEF[F[id]]:+v)}
   for(const id in C)S[C[id]]=$('#'+id).checked;
@@ -463,6 +471,48 @@ $('#sSave').onclick=()=>{
   $('#dlg').close();showWeather();
 };
 $('#sFolder').onclick=async()=>{$('#dlg').close();if(window.showDirectoryPicker){try{const h=await showDirectoryPicker({id:'fukei',mode:'read'});await putH(h);files=await scan(h);if(files.length){toFile();$('#ytWrap').classList.remove('on');makeOrder();playNext()}}catch(e){}}else $('#fb').click()};
+/* ---- PCからのリモコン（ntfy.sh 経由） ---- */
+const NTFY='https://ntfy.sh/';
+if(!S.rid){S.rid='fk'+Array.from(crypto.getRandomValues(new Uint8Array(14)),b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');save()}
+function remoteSend(o){try{fetch(NTFY+S.rid,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}catch(e){}}
+function sendStatus(){
+  if(mode==='yt'&&yt){let d={};try{d=yt.getVideoData()||{}}catch(_){}remoteSend({to:'remote',type:'now',title:d.title||'',id:d.video_id||''})}
+  else remoteSend({to:'remote',type:'now',title:$('#start').hidden?'（動画フォルダを再生中）':'（開始画面のまま）'});
+}
+function addUrl(u){if(!S.yt.split(/\s+/).includes(u)){S.yt=(S.yt?S.yt+'\n':'')+u;save()}}
+function onRemote(m){
+  if(!m||m.to!=='surface')return;
+  if(m.cmd==='next'){playNext();return}
+  if(m.cmd==='weather'){showWeather();return}
+  if(m.cmd==='status'){sendStatus();return}
+  const u=(m.url||'').trim(),e=parseYT(u)[0];
+  if(!e)return;
+  addUrl(u);
+  if(m.cmd==='add'){if(mode==='yt')ytQ.push(e);remoteSend({to:'remote',type:'added',title:u});return}
+  if(m.cmd==='play'){
+    if(mode==='yt'&&yt){
+      const k=ek(e),at=ytQ.findIndex(x=>ek(x)===k);
+      if(at>=0){ytQ.splice(at,1);if(at<=ytI)ytI--}
+      ytQ.splice(ytI+1,0,e);ytNext();
+    }else{ytFirst=e;startYT()}
+  }
+}
+let es=null;
+function connectRemote(){
+  try{
+    if(es)es.close();
+    es=new EventSource(NTFY+encodeURIComponent(S.rid)+'/sse');
+    es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;onRemote(JSON.parse(d.message))}catch(_){}};
+  }catch(e){}
+}
+connectRemote();
+
+/* ---- 起動時の自動開始 ---- */
+if(parseYT(S.yt).length){
+  let n=10;const say=()=>msg(`${n}秒後にYouTubeで開始します（画面に触れると中止）`);say();
+  autoT=setInterval(()=>{if(--n<=0){clearInterval(autoT);autoT=null;if(!$('#start').hidden)startYT()}else say()},1000);
+}
+$('#start').addEventListener('pointerdown',()=>{if(autoT){clearInterval(autoT);autoT=null;msg('')}},true);
 }
 </script>
 </body>

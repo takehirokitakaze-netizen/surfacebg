@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>風景ディスプレイ リモコン</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e141b;--panel:#17202a;--ink:#f2f5f8;--sub:#9aa8b6;--acc:#ffd36b;--line:#2a3643}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 18px 48px}
+h1{font-weight:500;font-size:30px;margin:0 0 4px}
+.lead{color:var(--sub);margin:0 0 24px}
+.now{background:var(--panel);border-radius:16px;padding:16px 18px;margin-bottom:22px;border-left:4px solid var(--acc)}
+.now small{color:var(--sub);display:block}
+#nowT{font-size:18px;overflow-wrap:anywhere}
+label{display:block;color:var(--sub);font-size:14px;margin:0 0 6px}
+input{width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#0a0f15;color:var(--ink);font-size:16px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+button{min-height:48px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+button:hover{background:#1f2a36}
+button.main{background:var(--acc);border-color:var(--acc);color:#1a1405;font-weight:500}
+button.big{flex:1 1 100%;min-height:60px;font-size:18px}
+section{margin-top:28px}
+#log{list-style:none;margin:10px 0 0;padding:0;font-size:14px;color:var(--sub)}
+#log li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+details{margin-top:28px;color:var(--sub);font-size:14px}
+details input{margin-top:8px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#24303d;padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>風景ディスプレイ リモコン</h1>
+  <p class="lead">YouTubeのURLをコピーして、下の大きいボタンを押すだけでSurfaceに流れます。</p>
+
+  <div class="now"><small>Surfaceで再生中</small><div id="nowT">（確認中…）</div></div>
+
+  <button class="main big" id="pastePlay">コピーしたURLを今すぐ流す</button>
+
+  <section>
+    <label for="url">URLを手で貼る場合</label>
+    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=...">
+    <div class="row">
+      <button class="main" id="play">今すぐ流す</button>
+      <button id="add">リストに追加（あとで流す）</button>
+    </div>
+  </section>
+
+  <section>
+    <label>操作</label>
+    <div class="row">
+      <button id="next">次の動画へ</button>
+      <button id="weather">天気を表示</button>
+      <button id="status">再生中を確認</button>
+    </div>
+  </section>
+
+  <section>
+    <label>送った履歴</label>
+    <ul id="log"></ul>
+  </section>
+
+  <details id="ridBox">
+    <summary>リモコンIDの設定</summary>
+    <p>Surface側の「設定」に出ているリモコンIDと同じものを入れてください。</p>
+    <input id="rid" type="text" autocomplete="off">
+  </details>
+</main>
+<div id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const NTFY='https://ntfy.sh/';
+let rid='';try{rid=localStorage.getItem('fk-rid')||''}catch(e){}
+$('#rid').value=rid;
+if(!rid)$('#ridBox').open=true;
+
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)};
+const isYT=u=>/youtu\.?be/.test(u)&&(/[?&](v|list)=[\w-]+/.test(u)||/youtu\.be\/[\w-]{11}/.test(u)||/(embed|shorts|live)\/[\w-]{11}/.test(u));
+function logIt(t){const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'　'+t;const l=$('#log');l.prepend(li);while(l.children.length>10)l.lastChild.remove()}
+
+async function send(o,label){
+  if(!rid){$('#ridBox').open=true;toast('先にリモコンIDを入れてください');return false}
+  try{
+    const r=await fetch(NTFY+encodeURIComponent(rid),{method:'POST',body:JSON.stringify({to:'surface',...o})});
+    if(!r.ok)throw new Error(r.status);
+    toast('送りました');logIt(label);return true;
+  }catch(e){toast('送れませんでした（ネット接続を確認）');return false}
+}
+async function sendUrl(cmd,u){
+  u=(u||'').trim();
+  if(!isYT(u)){toast('YouTubeのURLではないようです');return}
+  if(await send({cmd,url:u},(cmd==='play'?'今すぐ流す：':'リストに追加：')+u))$('#url').value='';
+}
+
+$('#pastePlay').onclick=async()=>{
+  try{const t=await navigator.clipboard.readText();sendUrl('play',t)}
+  catch(e){toast('クリップボードを読めませんでした。下の欄に貼ってください');$('#url').focus()}
+};
+$('#play').onclick=()=>sendUrl('play',$('#url').value);
+$('#add').onclick=()=>sendUrl('add',$('#url').value);
+$('#url').addEventListener('keydown',e=>{if(e.key==='Enter')sendUrl('play',$('#url').value)});
+$('#next').onclick=()=>send({cmd:'next'},'次の動画へ');
+$('#weather').onclick=()=>send({cmd:'weather'},'天気を表示');
+$('#status').onclick=()=>send({cmd:'status'},'再生中を確認');
+
+let es=null;
+function listen(){
+  if(es)es.close();
+  if(!rid)return;
+  es=new EventSource(NTFY+encodeURIComponent(rid)+'/sse');
+  es.onmessage=ev=>{
+    try{
+      const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;
+      const m=JSON.parse(d.message);if(m.to!=='remote')return;
+      if(m.type==='now')$('#nowT').textContent=m.title||'（タイトル不明）';
+      if(m.type==='added')toast('Surfaceのリストに追加されました');
+    }catch(_){}
+  };
+}
+$('#rid').addEventListener('change',()=>{
+  rid=$('#rid').value.trim().replace(/[^\w-]/g,'');$('#rid').value=rid;
+  try{localStorage.setItem('fk-rid',rid)}catch(e){}
+  listen();if(rid){send({cmd:'status'},'接続確認');toast('リモコンIDを保存しました')}
+});
+listen();
+if(rid)setTimeout(()=>send({cmd:'status'},'接続確認'),800);
+}
+</script>
+</body>
+</html>
