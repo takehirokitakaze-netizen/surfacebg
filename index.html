@@ -270,7 +270,7 @@ function parseYT(t){
     return null;
   }).filter(Boolean);
 }
-let ytFirst=null,autoT=null;
+let ytFirst=null,autoT=null,plShuf=false;
 const ek=e=>e.list?'L'+e.list:'V'+e.v;
 let yt=null,ytQ=[],ytI=-1,ytApi=null,lastVid='',ytErr=0;
 function loadYTApi(){
@@ -289,7 +289,7 @@ function ytNext(){
   const e=ytQ[ytI];
   if(e.list){
     yt.loadPlaylist({list:e.list,listType:'playlist',index:0});
-    setTimeout(()=>{try{yt.setShuffle(S.shuffle);yt.setLoop(false)}catch(_){}} ,2000);
+    plShuf=!!S.shuffle;
   }else yt.loadVideoById(e.v);
 }
 function ytSkip(){
@@ -308,6 +308,9 @@ function ytState(ev){
   }
   if(ev.data===YT.PlayerState.PLAYING){
     ytErr=0;yt.mute();
+    if(plShuf){plShuf=false;
+      try{const n=(yt.getPlaylist()||[]).length;yt.setLoop(false);
+        if(n>1){yt.setShuffle(true);yt.playVideoAt(Math.floor(Math.random()*n));return}}catch(_){}}
     const d=yt.getVideoData();
     if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip();rememberTitle(d.video_id,d.title);sendStatus()}
   }
@@ -607,7 +610,7 @@ function sendStatus(){
 }
 function sendState(){
   const mk=n=>S.lists.map(l=>({id:l.id,name:l.name,items:l.urls.map(u=>{const e=parseYT(u)[0];let t='';if(e&&e.v)t=TT[e.v]||'';else if(e&&e.list)t='（再生リスト）';return{u,t:t.slice(0,n),v:e&&e.v||''}})}));
-  const base={to:'remote',type:'state',tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10},newsInfo:newsInfo(),active:S.active,rot:S.rot,cur:curVid(),screen:screenOff?'off':'on'};
+  const base={to:'remote',type:'state',tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10},newsInfo:newsInfo(),active:S.active,rot:S.rot,shuffle:!!S.shuffle,cur:curVid(),screen:screenOff?'off':'on'};
   let o={...base,lists:mk(36)};
   if(JSON.stringify(o).length>3800)o.lists=mk(0);
   if(JSON.stringify(o).length>3800){o.lists=o.lists.map(l=>l.id===S.active?l:{id:l.id,name:l.name,items:[],big:l.items.length});}
@@ -708,6 +711,17 @@ function onRemote(m){
     save();armRot();
     const p=pool();if(p.length&&!p.includes(S.active))useList(p[0]);
     sendState();sendStatus();return;
+  }
+  if(c==='shuffle'){
+    S.shuffle=!!m.on;save();
+    if(mode==='yt'&&yt){
+      const ck=ytQ[ytI]?ek(ytQ[ytI]):'';
+      ytQ=parseYT(S.yt);if(S.shuffle)shuffleArr(ytQ);
+      const at=ck?ytQ.findIndex(x=>ek(x)===ck):-1;
+      if(at>=0){ytQ.unshift(ytQ.splice(at,1)[0]);ytI=0}else ytI=-1;
+      try{yt.setShuffle(S.shuffle)}catch(_){}
+    }
+    sendState();return;
   }
   if(c==='rotoff'){S.rot.on=false;save();armRot();sendState();sendStatus();return}
 

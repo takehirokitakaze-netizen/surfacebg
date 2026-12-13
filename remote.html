@@ -141,6 +141,13 @@ summary{cursor:pointer;color:var(--sub)}
         <div class="chips" id="pickBox"></div>
       </div>
     </div>
+    <div class="card">
+      <span class="lab" style="margin:0 0 6px">リストの中の順番</span>
+      <div class="seg">
+        <label><input type="radio" name="sh" value="1" checked>ランダム</label>
+        <label><input type="radio" name="sh" value="0">リストの順番どおり</label>
+      </div>
+    </div>
     <div class="row"><button class="main" id="applyMode">この流し方にする</button></div>
   </section>
 
@@ -224,7 +231,7 @@ let ST={lists:[],active:'',rot:{on:false,every:60,pick:'all'}},cur='',editId='',
 const LL=id=>ST.lists.find(l=>l.id===id);
 
 function fillSelects(){
-  const mk=(sel,val)=>{sel.textContent='';ST.lists.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name+'（'+(l.big??l.items.length)+'件）';sel.append(o)});if(val&&LL(val))sel.value=val};
+  const mk=(sel,val)=>{sel.textContent='';ST.lists.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name+'（'+(l.big||l.items.length)+'件）';sel.append(o)});if(val&&LL(val))sel.value=val};
   mk($('#oneSel'),$('#oneSel').value||ST.active);
   if(!LL(editId))editId=ST.active;
   mk($('#editSel'),editId);
@@ -340,7 +347,12 @@ $('#tkApply').onclick=async()=>{
 /* ---- 流し方 ---- */
 $$('input[name=pm],input[name=pk],#every,#oneSel').forEach(x=>x.addEventListener('change',()=>{modeTouched=true}));
 $$('button[data-m]').forEach(b=>b.onclick=()=>{$('#every').value=b.dataset.m;modeTouched=true;$('input[name=pm][value=rot]').checked=true});
+let shTouched=false;
+$$('input[name=sh]').forEach(x=>x.addEventListener('change',()=>{shTouched=true}));
+function fillShuf(){if(shTouched)return;const r=$(`input[name=sh][value="${ST.shuffle?1:0}"]`);if(r)r.checked=true}
 $('#applyMode').onclick=async()=>{
+  const sh=$('input[name=sh]:checked').value==='1';
+  if(sh!==ST.shuffle){if(await send({cmd:'shuffle',on:sh},sh?'ランダム再生にする':'順番どおりに再生する'))shTouched=false}
   const pm=$('input[name=pm]:checked').value;
   if(pm==='one'){
     const id=$('#oneSel').value;if(!LL(id))return;
@@ -373,7 +385,8 @@ function listen(){
       if(m.type==='news')showNews(m.info);
       if(m.type==='now'){showNow(m);if(m.id&&m.id!==cur){cur=String(m.id);renderList()}}
       if(m.type==='state'){
-        ST={lists:(m.lists||[]).map(l=>({id:String(l.id),name:String(l.name),big:l.big||0,items:(l.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}))})),active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'}};
+        ST={lists:(m.lists||[]).map(l=>({id:String(l.id),name:String(l.name),big:l.big||0,items:(l.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}))})),active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'},shuffle:m.shuffle!==false};
+        fillShuf();
         cur=String(m.cur||cur);
         if(pendingNew){const n=ST.lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
         renderAll();fillFreq(m.freq);fillTk(m.tk);showNews(m.newsInfo);
