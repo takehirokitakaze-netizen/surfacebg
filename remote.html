@@ -18,6 +18,16 @@ h2{font-weight:500;font-size:20px;margin:0 0 10px}
 .now small{color:var(--sub);display:block}
 #nowT{font-size:18px;overflow-wrap:anywhere}
 #nowM{color:var(--sub);font-size:14px;margin-top:4px}
+.nowIn{display:flex;gap:14px;align-items:center}
+#nowImg{width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none;background:#000}
+.hist{list-style:none;margin:10px 0 0;padding:0}
+.hist li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 12px;align-items:center;padding:10px;background:var(--panel);border-radius:12px;margin-bottom:8px}
+.hist img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000}
+.hist .t{font-size:15px;overflow-wrap:anywhere}
+.hist .s{font-size:12px;color:var(--sub)}
+.hist .b{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.hist .b button{min-height:40px;padding:0 14px;font-size:14px}
+@media(max-width:560px){#nowImg{width:110px}}
 label,.lab{display:block;color:var(--sub);font-size:14px;margin:0 0 6px}
 input[type=text],input[type=url],input[type=number],select,textarea{width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#0a0f15;color:var(--ink);font-size:16px;font-family:inherit}
 textarea{min-height:160px;padding:10px 12px;font-size:14px;line-height:1.6}
@@ -67,9 +77,15 @@ summary{cursor:pointer;color:var(--sub)}
   <p class="lead">YouTubeのURLをコピーして大きいボタンを押すと、Surfaceですぐ流れます。</p>
 
   <div class="now" id="nowBox">
-    <small>Surfaceで再生中</small>
-    <div id="nowT">（確認中…）</div>
-    <div id="nowM"></div>
+    <div class="nowIn">
+      <img id="nowImg" alt="" hidden>
+      <div style="min-width:0;flex:1">
+        <small>Surfaceで再生中</small>
+        <div id="nowT">（確認中…）</div>
+        <div id="nowM"></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="warn" id="ngNow" hidden>イマイチ（今後流さない）</button></div>
   </div>
 
   <button class="main big" id="pastePlay">コピーしたURLを今すぐ流す</button>
@@ -175,6 +191,16 @@ summary{cursor:pointer;color:var(--sub)}
       <summary>まとめて編集（1行に1つのURL）</summary>
       <textarea id="bulk" spellcheck="false"></textarea>
       <div class="row"><button class="main" id="bulkSend">この内容でリストを置き換える</button></div>
+    </details>
+  </section>
+
+  <section>
+    <h2>最近流れた動画</h2>
+    <p style="color:var(--sub);font-size:14px;margin:0">見逃した動画も、ここからイマイチにできます。</p>
+    <ul class="hist" id="hist"><li class="s" style="display:block;background:none">まだありません</li></ul>
+    <details id="ngBox">
+      <summary>流さないことにした動画（<span id="ngN">0</span>本）</summary>
+      <ul class="hist" id="ngList"></ul>
     </details>
   </section>
 
@@ -368,7 +394,50 @@ $('#applyMode').onclick=async()=>{
 };
 
 /* ---- 受信 ---- */
+/* ---- 最近流れた動画・イマイチ ---- */
+let HIST=[];try{HIST=JSON.parse(localStorage.getItem('fk-hist')||'[]')}catch(e){}
+let nowId='',nowTitle='';
+const thumb=v=>'https://i.ytimg.com/vi/'+encodeURIComponent(v)+'/mqdefault.jpg';
+function ng(v,t){
+  if(!v)return;
+  if(!confirm('「'+(t||v)+'」を今後流さないようにします。よろしいですか？'))return;
+  send({cmd:'ng',id:v,title:t||''},'イマイチ：'+(t||v));
+}
+function histRow(h,btns){
+  const li=document.createElement('li');
+  const img=document.createElement('img');img.src=thumb(h.v);img.alt='';img.loading='lazy';
+  const info=document.createElement('div');
+  const t=document.createElement('div');t.className='t';t.textContent=h.t||'（タイトル不明）';
+  const sm=document.createElement('div');sm.className='s';sm.textContent=h.at?new Date(h.at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+' に再生':'';
+  info.append(t,sm);
+  const b=document.createElement('div');b.className='b';
+  btns.forEach(([txt,fn,cls])=>{const x=document.createElement('button');x.textContent=txt;if(cls)x.className=cls;x.onclick=fn;b.append(x)});
+  li.append(img,info,b);return li;
+}
+function renderHist(){
+  const ul=$('#hist');ul.textContent='';
+  if(!HIST.length){const li=document.createElement('li');li.className='s';li.style.cssText='display:block;background:none';li.textContent='まだありません';ul.append(li);return}
+  HIST.forEach(h=>ul.append(histRow(h,[['イマイチ',()=>ng(h.v,h.t),'warn'],['もう一度流す',()=>playUrl('https://www.youtube.com/watch?v='+h.v)],['YouTubeで開く',()=>window.open('https://www.youtube.com/watch?v='+h.v,'_blank')]])));
+}
+function addHist(v,t){
+  if(!v)return;
+  HIST=HIST.filter(x=>x.v!==v);HIST.unshift({v,t:t||'',at:Date.now()});HIST=HIST.slice(0,15);
+  try{localStorage.setItem('fk-hist',JSON.stringify(HIST))}catch(e){}
+  renderHist();
+}
+function renderNg(m){
+  $('#ngN').textContent=m.total||0;
+  const ul=$('#ngList');ul.textContent='';
+  (m.items||[]).forEach(x=>{const v=String(x.v||''),t=String(x.t||'');ul.append(histRow({v,t},[['戻す（また流す）',()=>send({cmd:'unng',id:v},'イマイチを取り消し：'+(t||v))]]))});
+}
+$('#ngNow').onclick=()=>ng(nowId,nowTitle);
+renderHist();
+
 function showNow(m){
+  nowId=m.screen==='off'?'':String(m.id||'');nowTitle=String(m.title||'');
+  $('#ngNow').hidden=!nowId;
+  const img=$('#nowImg');if(nowId){img.src=thumb(nowId);img.hidden=false}else img.hidden=true;
+  if(nowId)addHist(nowId,nowTitle);
   $('#nowT').textContent=m.screen==='off'?'画面オフ中':(m.title||'（タイトル不明）');
   $('#nowBox').classList.toggle('off',m.screen==='off');
   $('#nowM').textContent='リスト：'+(m.list||'—')+(m.rot?'　／　'+m.rot+'分ごとに自動切り替え中':'');
@@ -383,6 +452,7 @@ function listen(){
       const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;
       const m=JSON.parse(d.message);if(m.to!=='remote')return;
       if(m.type==='news')showNews(m.info);
+      if(m.type==='ng')renderNg(m);
       if(m.type==='now'){showNow(m);if(m.id&&m.id!==cur){cur=String(m.id);renderList()}}
       if(m.type==='state'){
         ST={lists:(m.lists||[]).map(l=>({id:String(l.id),name:String(l.name),big:l.big||0,items:(l.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}))})),active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'},shuffle:m.shuffle!==false};
@@ -399,7 +469,7 @@ $('#rid').addEventListener('change',()=>{
   try{localStorage.setItem('fk-rid',rid)}catch(e){}
   listen();if(rid){toast('リモコンIDを保存しました');setTimeout(hello,600)}
 });
-function hello(){send({cmd:'status'});setTimeout(()=>send({cmd:'getlist'}),400)}
+function hello(){send({cmd:'status'});setTimeout(()=>send({cmd:'getlist'}),400);setTimeout(()=>send({cmd:'getng'}),800)}
 listen();
 if(rid)setTimeout(hello,800);
 }
