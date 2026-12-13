@@ -6,26 +6,39 @@
 <title>風景ディスプレイ リモコン</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0e141b;--panel:#17202a;--ink:#f2f5f8;--sub:#9aa8b6;--acc:#ffd36b;--line:#2a3643}
+:root{--bg:#0e141b;--panel:#17202a;--ink:#f2f5f8;--sub:#9aa8b6;--acc:#ffd36b;--line:#2a3643;--off:#7fa7ff}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif}
-main{max-width:720px;margin:0 auto;padding:32px 18px 48px}
+main{max-width:760px;margin:0 auto;padding:32px 18px 56px}
 h1{font-weight:500;font-size:30px;margin:0 0 4px}
-.lead{color:var(--sub);margin:0 0 24px}
-.now{background:var(--panel);border-radius:16px;padding:16px 18px;margin-bottom:22px;border-left:4px solid var(--acc)}
+h2{font-weight:500;font-size:20px;margin:0 0 10px}
+.lead{color:var(--sub);margin:0 0 22px}
+.now{background:var(--panel);border-radius:16px;padding:16px 18px;margin-bottom:20px;border-left:4px solid var(--acc)}
+.now.off{border-left-color:var(--off)}
 .now small{color:var(--sub);display:block}
 #nowT{font-size:18px;overflow-wrap:anywhere}
-label{display:block;color:var(--sub);font-size:14px;margin:0 0 6px}
-input{width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#0a0f15;color:var(--ink);font-size:16px}
-input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+#nowM{color:var(--sub);font-size:14px;margin-top:4px}
+label,.lab{display:block;color:var(--sub);font-size:14px;margin:0 0 6px}
+input[type=text],input[type=url],input[type=number],select,textarea{width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#0a0f15;color:var(--ink);font-size:16px;font-family:inherit}
+textarea{min-height:160px;padding:10px 12px;font-size:14px;line-height:1.6}
+input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
+.row>input,.row>select{flex:1 1 220px;width:auto}
 button{min-height:48px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
 button:hover{background:#1f2a36}
+button:disabled{opacity:.35;cursor:default}
 button.main{background:var(--acc);border-color:var(--acc);color:#1a1405;font-weight:500}
-button.big{flex:1 1 100%;min-height:60px;font-size:18px}
-section{margin-top:28px}
-#log{list-style:none;margin:10px 0 0;padding:0;font-size:14px;color:var(--sub)}
-#log li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+button.big{flex:1 1 100%;width:100%;min-height:60px;font-size:18px}
+button.warn{border-color:#5a2c2c;color:#ffb3b3}
+section{margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px;margin-top:10px}
+.opt{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.opt input{width:22px;height:22px;margin-top:3px;accent-color:var(--acc);flex:none}
+.sub{margin:10px 0 0 32px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips label{display:flex;gap:6px;align-items:center;background:#0a0f15;border:1px solid var(--line);border-radius:999px;padding:6px 12px;margin:0;color:var(--ink);cursor:pointer}
+.chips input{width:18px;height:18px;accent-color:var(--acc)}
+.mini{min-height:40px;padding:0 14px;font-size:14px}
 #list{list-style:none;margin:10px 0 0;padding:0}
 #list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:12px 14px;background:var(--panel);border-radius:12px;margin-bottom:8px;border:1px solid transparent}
 #list li.cur{border-color:var(--acc)}
@@ -34,76 +47,114 @@ section{margin-top:28px}
 #list .b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 #list .b button{min-height:44px;padding:0 14px;font-size:14px}
 #list .empty{color:var(--sub);background:none;padding:6px 0;display:block}
-.head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.head label{margin:0}
-#bulk{width:100%;min-height:160px;margin-top:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#0a0f15;color:var(--ink);font-size:14px;line-height:1.6;font-family:inherit}
-@media(max-width:560px){#list li{grid-template-columns:minmax(0,1fr)}#list .b{justify-content:flex-start}}
-details{margin-top:28px;color:var(--sub);font-size:14px}
-details input{margin-top:8px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#24303d;padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none}
+#log{list-style:none;margin:10px 0 0;padding:0;font-size:14px;color:var(--sub)}
+#log li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--sub)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#24303d;padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100vw - 32px)}
 #toast.on{opacity:1}
+@media(max-width:560px){#list li{grid-template-columns:minmax(0,1fr)}#list .b{justify-content:flex-start}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <main>
   <h1>風景ディスプレイ リモコン</h1>
-  <p class="lead">YouTubeのURLをコピーして、下の大きいボタンを押すだけでSurfaceに流れます。</p>
+  <p class="lead">YouTubeのURLをコピーして大きいボタンを押すと、Surfaceですぐ流れます。</p>
 
-  <div class="now"><small>Surfaceで再生中</small><div id="nowT">（確認中…）</div></div>
+  <div class="now" id="nowBox">
+    <small>Surfaceで再生中</small>
+    <div id="nowT">（確認中…）</div>
+    <div id="nowM"></div>
+  </div>
 
   <button class="main big" id="pastePlay">コピーしたURLを今すぐ流す</button>
+  <div class="row">
+    <input id="url" type="url" placeholder="URLを手で貼る場合はここへ（Enterで流す）">
+    <button id="play">今すぐ流す</button>
+  </div>
+
+  <div class="row">
+    <button id="next">次の動画へ</button>
+    <button id="weather">天気を表示</button>
+    <button id="scrOff">画面オフ</button>
+    <button id="scrOn">画面オン</button>
+  </div>
 
   <section>
-    <label for="url">URLを手で貼る場合</label>
-    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=...">
-    <div class="row">
-      <button class="main" id="play">今すぐ流す</button>
-      <button id="add">リストに追加（あとで流す）</button>
+    <h2>流し方</h2>
+    <div class="card">
+      <label class="opt"><input type="radio" name="pm" value="one" checked><span>1つのリストを流し続ける</span></label>
+      <div class="sub"><select id="oneSel" aria-label="流すリスト"></select></div>
     </div>
+    <div class="card">
+      <label class="opt"><input type="radio" name="pm" value="rot"><span>時間でリストを切り替える</span></label>
+      <div class="sub">
+        <span class="lab">切り替える間隔（分）</span>
+        <div class="row" style="margin-top:0">
+          <input id="every" type="number" min="1" max="1440" value="60" style="flex:0 1 120px">
+          <button class="mini" data-m="30">30分</button>
+          <button class="mini" data-m="60">1時間</button>
+          <button class="mini" data-m="120">2時間</button>
+        </div>
+        <span class="lab" style="margin-top:14px">切り替えるリスト</span>
+        <label class="opt"><input type="radio" name="pk" value="all" checked><span>すべてのリスト</span></label>
+        <label class="opt" style="margin-top:6px"><input type="radio" name="pk" value="pick"><span>選んだリストだけ</span></label>
+        <div class="chips" id="pickBox"></div>
+      </div>
+    </div>
+    <div class="row"><button class="main" id="applyMode">この流し方にする</button></div>
   </section>
 
   <section>
-    <label>操作</label>
-    <div class="row">
-      <button id="next">次の動画へ</button>
-      <button id="weather">天気を表示</button>
-      <button id="status">再生中を確認</button>
+    <div class="row" style="margin-top:0;justify-content:space-between">
+      <h2 style="margin:0">リストの編集</h2>
+      <button class="mini" id="reload">最新の状態を読み込む</button>
     </div>
-  </section>
-
-  <section>
-    <div class="head"><label>Surfaceのリスト</label><button id="reload">リストを読み込む</button></div>
-    <ul id="list"><li class="empty">「リストを読み込む」を押すと表示されます</li></ul>
-    <details id="bulkBox" style="margin-top:12px">
+    <div class="row">
+      <select id="editSel" aria-label="編集するリスト"></select>
+    </div>
+    <div class="row">
+      <input id="lname" type="text" maxlength="20" placeholder="リストの名前">
+      <button class="mini" id="rename">名前を変更</button>
+      <button class="mini" id="newList">新しいリストとして作成</button>
+      <button class="mini warn" id="delList">このリストを削除</button>
+    </div>
+    <div class="row">
+      <input id="addUrl" type="url" placeholder="このリストに追加するURL">
+      <button class="mini" id="addBtn">追加</button>
+      <button class="mini" id="addPaste">コピーしたURLを追加</button>
+    </div>
+    <ul id="list"><li class="empty">読み込み中…</li></ul>
+    <details id="bulkBox">
       <summary>まとめて編集（1行に1つのURL）</summary>
       <textarea id="bulk" spellcheck="false"></textarea>
-      <div class="row"><button class="main" id="bulkSend">この内容でSurfaceに反映</button></div>
+      <div class="row"><button class="main" id="bulkSend">この内容でリストを置き換える</button></div>
     </details>
   </section>
 
   <section>
-    <label>送った履歴</label>
+    <h2>送った履歴</h2>
     <ul id="log"></ul>
+    <details id="ridBox">
+      <summary>リモコンIDの設定</summary>
+      <p style="color:var(--sub);font-size:14px">Surface側の「設定」に出ているリモコンIDと同じものを入れてください。</p>
+      <input id="rid" type="text" autocomplete="off" spellcheck="false">
+    </details>
   </section>
-
-  <details id="ridBox">
-    <summary>リモコンIDの設定</summary>
-    <p>Surface側の「設定」に出ているリモコンIDと同じものを入れてください。</p>
-    <input id="rid" type="text" autocomplete="off">
-  </details>
 </main>
 <div id="toast"></div>
 
 <script>
 {
 const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
 const NTFY='https://ntfy.sh/';
 let rid='';try{rid=localStorage.getItem('fk-rid')||''}catch(e){}
 $('#rid').value=rid;
 if(!rid)$('#ridBox').open=true;
 
-const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)};
 const isYT=u=>/youtu\.?be/.test(u)&&(/[?&](v|list)=[\w-]+/.test(u)||/youtu\.be\/[\w-]{11}/.test(u)||/(embed|shorts|live)\/[\w-]{11}/.test(u));
 function logIt(t){const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'　'+t;const l=$('#log');l.prepend(li);while(l.children.length>10)l.lastChild.remove()}
 
@@ -112,59 +163,133 @@ async function send(o,label){
   try{
     const r=await fetch(NTFY+encodeURIComponent(rid),{method:'POST',body:JSON.stringify({to:'surface',...o})});
     if(!r.ok)throw new Error(r.status);
-    toast('送りました');logIt(label);return true;
+    if(label){toast('送りました');logIt(label)}
+    return true;
   }catch(e){toast('送れませんでした（ネット接続を確認）');return false}
 }
-async function sendUrl(cmd,u){
-  u=(u||'').trim();
-  if(!isYT(u)){toast('YouTubeのURLではないようです');return}
-  if(await send({cmd,url:u},(cmd==='play'?'今すぐ流す：':'リストに追加：')+u))$('#url').value='';
+async function clip(){try{return (await navigator.clipboard.readText()).trim()}catch(e){toast('クリップボードを読めませんでした。欄に貼ってください');return ''}}
+async function playUrl(u){
+  if(!isYT(u)){if(u)toast('YouTubeのURLではないようです');return}
+  if(await send({cmd:'play',url:u},'今すぐ流す：'+u))$('#url').value='';
 }
-
-$('#pastePlay').onclick=async()=>{
-  try{const t=await navigator.clipboard.readText();sendUrl('play',t)}
-  catch(e){toast('クリップボードを読めませんでした。下の欄に貼ってください');$('#url').focus()}
-};
-$('#play').onclick=()=>sendUrl('play',$('#url').value);
-$('#add').onclick=()=>sendUrl('add',$('#url').value);
-$('#url').addEventListener('keydown',e=>{if(e.key==='Enter')sendUrl('play',$('#url').value)});
+$('#pastePlay').onclick=async()=>{const u=await clip();if(u)playUrl(u);else $('#url').focus()};
+$('#play').onclick=()=>playUrl($('#url').value.trim());
+$('#url').addEventListener('keydown',e=>{if(e.key==='Enter')playUrl($('#url').value.trim())});
 $('#next').onclick=()=>send({cmd:'next'},'次の動画へ');
 $('#weather').onclick=()=>send({cmd:'weather'},'天気を表示');
-$('#status').onclick=()=>send({cmd:'status'},'再生中を確認');
+$('#scrOff').onclick=()=>send({cmd:'screenoff'},'画面オフ');
+$('#scrOn').onclick=()=>send({cmd:'screenon'},'画面オン');
 
-/* ---- リスト編集 ---- */
-let items=[],cur='',pushT=null;
-function renderList(m){
-  if(m){items=(m.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}));cur=String(m.cur||'')}
-  const ul=$('#list');ul.textContent='';
-  if(!items.length){const li=document.createElement('li');li.className='empty';li.textContent='リストは空です';ul.append(li)}
-  items.forEach((it,i)=>{
-    const li=document.createElement('li');if(it.v&&it.v===cur)li.className='cur';
+/* ---- 状態 ---- */
+let ST={lists:[],active:'',rot:{on:false,every:60,pick:'all'}},cur='',editId='',modeTouched=false;
+const LL=id=>ST.lists.find(l=>l.id===id);
+
+function fillSelects(){
+  const mk=(sel,val)=>{sel.textContent='';ST.lists.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name+'（'+(l.big??l.items.length)+'件）';sel.append(o)});if(val&&LL(val))sel.value=val};
+  mk($('#oneSel'),$('#oneSel').value||ST.active);
+  if(!LL(editId))editId=ST.active;
+  mk($('#editSel'),editId);
+  const box=$('#pickBox');const keep=new Set($$('#pickBox input:checked').map(x=>x.value));
+  box.textContent='';
+  ST.lists.forEach(l=>{
+    const lab=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=l.id;
+    cb.checked=modeTouched?keep.has(l.id):(Array.isArray(ST.rot.pick)&&ST.rot.pick.includes(l.id));
+    cb.onchange=()=>{modeTouched=true;$('input[name=pk][value=pick]').checked=true};
+    const sp=document.createElement('span');sp.textContent=l.name;lab.append(cb,sp);box.append(lab);
+  });
+}
+function fillMode(){
+  if(modeTouched)return;
+  $(`input[name=pm][value=${ST.rot.on?'rot':'one'}]`).checked=true;
+  $('#every').value=ST.rot.every||60;
+  $(`input[name=pk][value=${ST.rot.pick==='all'?'all':'pick'}]`).checked=true;
+  $('#oneSel').value=ST.active;
+}
+function renderList(){
+  const l=LL(editId),ul=$('#list');ul.textContent='';
+  $('#lname').value=l?l.name:'';
+  const empty=t=>{const li=document.createElement('li');li.className='empty';li.textContent=t;ul.append(li)};
+  if(!l){empty('リストがありません');return}
+  if(l.big){empty(`このリストは${l.big}件あり、一度に送れる量を超えたため表示できません。Surfaceで流すときに使うリストを切り替えると表示されます。`);return}
+  if(!l.items.length)empty('このリストは空です。上の欄からURLを追加してください');
+  l.items.forEach((it,i)=>{
+    const li=document.createElement('li');const now=it.v&&it.v===cur&&l.id===ST.active;if(now)li.className='cur';
     const info=document.createElement('div');
-    const t=document.createElement('div');t.className='t';t.textContent=(it.v&&it.v===cur?'▶ ':'')+(it.t||'（まだ流れていない動画）');
+    const t=document.createElement('div');t.className='t';t.textContent=(now?'▶ ':'')+(it.t||'（まだ流れていない動画）');
     const u=document.createElement('div');u.className='u';u.textContent=it.u;
     info.append(t,u);
     const b=document.createElement('div');b.className='b';
-    const mkB=(txt,fn,dis)=>{const x=document.createElement('button');x.textContent=txt;x.disabled=!!dis;x.onclick=fn;b.append(x)};
-    mkB('今すぐ流す',()=>sendUrl('play',it.u));
+    const mkB=(txt,fn,dis,cls)=>{const x=document.createElement('button');x.textContent=txt;x.disabled=!!dis;if(cls)x.className=cls;x.onclick=fn;b.append(x)};
+    mkB('今すぐ流す',()=>playUrl(it.u));
     mkB('↑',()=>move(i,-1),i===0);
-    mkB('↓',()=>move(i,1),i===items.length-1);
-    mkB('削除',()=>{items.splice(i,1);renderList();push()});
+    mkB('↓',()=>move(i,1),i===l.items.length-1);
+    mkB('削除',()=>{l.items.splice(i,1);renderList();push()},false,'warn');
     li.append(info,b);ul.append(li);
   });
-  if(!$('#bulkBox').open)$('#bulk').value=items.map(x=>x.u).join('\n');
+  if(!$('#bulkBox').open)$('#bulk').value=l.items.map(x=>x.u).join('\n');
 }
-function move(i,d){const j=i+d;if(j<0||j>=items.length)return;[items[i],items[j]]=[items[j],items[i]];renderList();push()}
-function push(){clearTimeout(pushT);pushT=setTimeout(()=>send({cmd:'setlist',urls:items.map(x=>x.u)},'リストを更新（'+items.length+'件）'),700)}
-$('#reload').onclick=()=>send({cmd:'getlist'},'リストを読み込み');
+function renderAll(){fillSelects();fillMode();renderList()}
+
+let pushT=null;
+function move(i,d){const l=LL(editId),j=i+d;if(!l||j<0||j>=l.items.length)return;[l.items[i],l.items[j]]=[l.items[j],l.items[i]];renderList();push()}
+function push(){const l=LL(editId);if(!l)return;clearTimeout(pushT);pushT=setTimeout(()=>send({cmd:'setlist',id:l.id,urls:l.items.map(x=>x.u)},'「'+l.name+'」を更新（'+l.items.length+'件）'),700)}
+
+$('#editSel').onchange=()=>{editId=$('#editSel').value;renderList()};
+$('#reload').onclick=()=>{modeTouched=false;send({cmd:'getlist'},'最新の状態を読み込み')};
+$('#rename').onclick=()=>{const n=$('#lname').value.trim();if(!n)return toast('名前を入れてください');send({cmd:'renamelist',id:editId,name:n},'名前を変更：'+n)};
+$('#newList').onclick=()=>{
+  const n=$('#lname').value.trim();if(!n)return toast('新しいリストの名前を入れてください');
+  if(ST.lists.some(l=>l.name===n))return toast('同じ名前のリストがあります');
+  pendingNew=n;send({cmd:'newlist',name:n},'リストを作成：'+n);
+};
+let pendingNew='';
+$('#delList').onclick=()=>{
+  const l=LL(editId);if(!l)return;
+  if(ST.lists.length<=1)return toast('最後の1つのリストは削除できません');
+  if(!confirm('「'+l.name+'」を削除します。よろしいですか？'))return;
+  send({cmd:'dellist',id:l.id},'リストを削除：'+l.name);
+};
+async function addTo(u){
+  const l=LL(editId);if(!l)return;
+  if(!isYT(u)){if(u)toast('YouTubeのURLではないようです');return}
+  if(await send({cmd:'add',id:l.id,url:u},'「'+l.name+'」に追加：'+u))$('#addUrl').value='';
+}
+$('#addBtn').onclick=()=>addTo($('#addUrl').value.trim());
+$('#addUrl').addEventListener('keydown',e=>{if(e.key==='Enter')addTo($('#addUrl').value.trim())});
+$('#addPaste').onclick=async()=>{const u=await clip();if(u)addTo(u)};
 $('#bulkSend').onclick=()=>{
+  const l=LL(editId);if(!l)return;
   const list=$('#bulk').value.split(/\s+/).map(x=>x.trim()).filter(Boolean);
   const bad=list.filter(x=>!isYT(x));
-  if(bad.length){toast('YouTubeのURLでない行があります：'+bad[0].slice(0,40));return}
-  send({cmd:'setlist',urls:list},'まとめて反映（'+list.length+'件）');
+  if(bad.length)return toast('YouTubeのURLでない行があります：'+bad[0].slice(0,40));
+  send({cmd:'setlist',id:l.id,urls:list},'「'+l.name+'」をまとめて置き換え（'+list.length+'件）');
   $('#bulkBox').open=false;
 };
 
+/* ---- 流し方 ---- */
+$$('input[name=pm],input[name=pk],#every,#oneSel').forEach(x=>x.addEventListener('change',()=>{modeTouched=true}));
+$$('button[data-m]').forEach(b=>b.onclick=()=>{$('#every').value=b.dataset.m;modeTouched=true;$('input[name=pm][value=rot]').checked=true});
+$('#applyMode').onclick=async()=>{
+  const pm=$('input[name=pm]:checked').value;
+  if(pm==='one'){
+    const id=$('#oneSel').value;if(!LL(id))return;
+    if(await send({cmd:'uselist',id},'「'+LL(id).name+'」を流す'))modeTouched=false;
+  }else{
+    const every=Math.max(1,Math.min(1440,+$('#every').value||60));
+    const pk=$('input[name=pk]:checked').value;
+    let pick='all';
+    if(pk==='pick'){pick=$$('#pickBox input:checked').map(x=>x.value);if(!pick.length)return toast('切り替えるリストを1つ以上選んでください')}
+    const names=pick==='all'?'すべて':pick.map(id=>LL(id).name).join('・');
+    if(await send({cmd:'rotate',every,pick},every+'分ごとに切り替え（'+names+'）'))modeTouched=false;
+  }
+};
+
+/* ---- 受信 ---- */
+function showNow(m){
+  $('#nowT').textContent=m.screen==='off'?'画面オフ中':(m.title||'（タイトル不明）');
+  $('#nowBox').classList.toggle('off',m.screen==='off');
+  $('#nowM').textContent='リスト：'+(m.list||'—')+(m.rot?'　／　'+m.rot+'分ごとに自動切り替え中':'');
+}
 let es=null;
 function listen(){
   if(es)es.close();
@@ -174,19 +299,24 @@ function listen(){
     try{
       const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;
       const m=JSON.parse(d.message);if(m.to!=='remote')return;
-      if(m.type==='now'){$('#nowT').textContent=m.title||'（タイトル不明）';if(m.id){cur=String(m.id);if(items.length)renderList()}}
-      if(m.type==='added')toast('Surfaceのリストに追加されました');
-      if(m.type==='list')renderList(m);
+      if(m.type==='now'){showNow(m);if(m.id&&m.id!==cur){cur=String(m.id);renderList()}}
+      if(m.type==='state'){
+        ST={lists:(m.lists||[]).map(l=>({id:String(l.id),name:String(l.name),big:l.big||0,items:(l.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}))})),active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'}};
+        cur=String(m.cur||cur);
+        if(pendingNew){const n=ST.lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
+        renderAll();
+      }
     }catch(_){}
   };
 }
 $('#rid').addEventListener('change',()=>{
   rid=$('#rid').value.trim().replace(/[^\w-]/g,'');$('#rid').value=rid;
   try{localStorage.setItem('fk-rid',rid)}catch(e){}
-  listen();if(rid){send({cmd:'status'},'接続確認');toast('リモコンIDを保存しました')}
+  listen();if(rid){toast('リモコンIDを保存しました');setTimeout(hello,600)}
 });
+function hello(){send({cmd:'status'});setTimeout(()=>send({cmd:'getlist'}),400)}
 listen();
-if(rid)setTimeout(()=>{send({cmd:'status'},'接続確認');setTimeout(()=>send({cmd:'getlist'},'リストを読み込み'),400)},800);
+if(rid)setTimeout(hello,800);
 }
 </script>
 </body>
