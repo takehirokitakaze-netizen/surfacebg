@@ -271,7 +271,7 @@ function ytState(ev){
   if(ev.data===YT.PlayerState.PLAYING){
     ytErr=0;yt.mute();
     const d=yt.getVideoData();
-    if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip();sendStatus()}
+    if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip();rememberTitle(d.video_id,d.title);sendStatus()}
   }
 }
 function ytError(){
@@ -479,22 +479,49 @@ function sendStatus(){
   if(mode==='yt'&&yt){let d={};try{d=yt.getVideoData()||{}}catch(_){}remoteSend({to:'remote',type:'now',title:d.title||'',id:d.video_id||''})}
   else remoteSend({to:'remote',type:'now',title:$('#start').hidden?'（動画フォルダを再生中）':'（開始画面のまま）'});
 }
+let TT={};try{TT=JSON.parse(localStorage.getItem('fk-titles')||'{}')}catch(e){}
+function rememberTitle(id,t){
+  if(!id||!t)return;TT[id]=t;
+  const k=Object.keys(TT);if(k.length>200)delete TT[k[0]];
+  try{localStorage.setItem('fk-titles',JSON.stringify(TT))}catch(e){}
+}
+const urls=()=>S.yt.split(/\s+/).filter(Boolean);
+function sendList(){
+  let cur='';try{if(mode==='yt'&&yt)cur=(yt.getVideoData()||{}).video_id||''}catch(_){}
+  const mk=n=>urls().map(u=>{const e=parseYT(u)[0];let t='';if(e&&e.v)t=TT[e.v]||'';else if(e&&e.list)t='（再生リスト）';return{u,t:t.slice(0,n),v:e&&e.v||''}});
+  let o={to:'remote',type:'list',cur,items:mk(40)};
+  if(JSON.stringify(o).length>3800)o.items=mk(0);
+  remoteSend(o);
+}
+function setList(list){
+  S.yt=list.filter(u=>parseYT(u).length).join('\n');save();
+  if(mode==='yt'&&yt){
+    const ck=ytQ[ytI]?ek(ytQ[ytI]):'';
+    ytQ=parseYT(S.yt);if(S.shuffle)shuffleArr(ytQ);
+    const at=ytQ.findIndex(x=>ek(x)===ck);
+    if(at>=0){ytQ.unshift(ytQ.splice(at,1)[0]);ytI=0}else ytI=-1;
+    if(!ytQ.length){try{yt.stopVideo()}catch(_){}}
+  }
+}
 function addUrl(u){if(!S.yt.split(/\s+/).includes(u)){S.yt=(S.yt?S.yt+'\n':'')+u;save()}}
 function onRemote(m){
   if(!m||m.to!=='surface')return;
   if(m.cmd==='next'){playNext();return}
   if(m.cmd==='weather'){showWeather();return}
   if(m.cmd==='status'){sendStatus();return}
+  if(m.cmd==='getlist'){sendList();return}
+  if(m.cmd==='setlist'){setList(Array.isArray(m.urls)?m.urls.map(String):[]);sendList();return}
   const u=(m.url||'').trim(),e=parseYT(u)[0];
   if(!e)return;
   addUrl(u);
-  if(m.cmd==='add'){if(mode==='yt')ytQ.push(e);remoteSend({to:'remote',type:'added',title:u});return}
+  if(m.cmd==='add'){if(mode==='yt')ytQ.push(e);remoteSend({to:'remote',type:'added',title:u});sendList();return}
   if(m.cmd==='play'){
     if(mode==='yt'&&yt){
       const k=ek(e),at=ytQ.findIndex(x=>ek(x)===k);
       if(at>=0){ytQ.splice(at,1);if(at<=ytI)ytI--}
       ytQ.splice(ytI+1,0,e);ytNext();
     }else{ytFirst=e;startYT()}
+    setTimeout(sendList,1500);
   }
 }
 let es=null;
