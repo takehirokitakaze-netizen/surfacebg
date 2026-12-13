@@ -607,7 +607,7 @@ function sendStatus(){
 }
 function sendState(){
   const mk=n=>S.lists.map(l=>({id:l.id,name:l.name,items:l.urls.map(u=>{const e=parseYT(u)[0];let t='';if(e&&e.v)t=TT[e.v]||'';else if(e&&e.list)t='（再生リスト）';return{u,t:t.slice(0,n),v:e&&e.v||''}})}));
-  const base={to:'remote',type:'state',tk:S.tk,active:S.active,rot:S.rot,cur:curVid(),screen:screenOff?'off':'on'};
+  const base={to:'remote',type:'state',tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10},newsInfo:newsInfo(),active:S.active,rot:S.rot,cur:curVid(),screen:screenOff?'off':'on'};
   let o={...base,lists:mk(36)};
   if(JSON.stringify(o).length>3800)o.lists=mk(0);
   if(JSON.stringify(o).length>3800){o.lists=o.lists.map(l=>l.id===S.active?l:{id:l.id,name:l.name,items:[],big:l.items.length});}
@@ -667,6 +667,7 @@ function onRemote(m){
   if(c==='news'){
     const it=(Array.isArray(m.items)?m.items:[]).map(x=>String(x).trim().slice(0,60)).filter(Boolean).slice(0,20);
     if(it.length){NEWS={items:it,at:Date.now()};newsPos=0;try{localStorage.setItem('fk-news',JSON.stringify(NEWS))}catch(_){}}
+    remoteSend({to:'remote',type:'news',info:newsInfo()});
     if(m.flow||newsWant)flowNews();
     return;
   }
@@ -676,7 +677,10 @@ function onRemote(m){
     if(['bottom','top','middle','random'].includes(m.pos))t.pos=m.pos;
     if(m.size)t.size=Math.max(50,Math.min(200,+m.size||100));
     if(['slow','normal','fast'].includes(m.speed))t.speed=m.speed;
-    S.tk=t;save();sendState();
+    if(m.wxEvery)S.every=Math.max(1,Math.min(180,+m.wxEvery||5));
+    if(m.newsEvery)S.newsEvery=Math.max(1,Math.min(180,+m.newsEvery||10));
+    if(typeof m.news==='boolean')S.news=m.news;
+    S.tk=t;save();schedule();armNews();sendState();
     if(m.preview&&!tkBusy){W?flowWeather():flowNews()}
     return;
   }
@@ -745,6 +749,7 @@ connectRemote();
 let NEWS={items:[],at:0},newsPos=0,newsT=null;
 try{const n=JSON.parse(localStorage.getItem('fk-news')||'null');if(n&&Array.isArray(n.items))NEWS=n}catch(_){}
 let newsWant=false;
+function newsInfo(){try{return{n:NEWS.items.length,at:NEWS.at}}catch(_){return{n:0,at:0}}}
 function flowNews(){
   if(!NEWS.items.length){newsWant=true;remoteSend({to:'helper',cmd:'newsreq'});return}
   newsWant=false;

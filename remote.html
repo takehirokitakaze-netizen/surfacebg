@@ -103,7 +103,20 @@ summary{cursor:pointer;color:var(--sub)}
       <label><input type="radio" name="ts" value="normal" checked>普通</label>
       <label><input type="radio" name="ts" value="fast">速い</label>
     </div>
+    <span class="lab" style="margin-top:16px">出す頻度</span>
+    <div class="row" style="margin-top:0">
+      <span style="flex:none">天気を</span><input id="fqWx" type="number" min="1" max="180" style="flex:0 1 100px"><span style="flex:none">分ごと</span>
+    </div>
+    <div class="row">
+      <label class="opt" style="margin:0;color:var(--ink)"><input type="checkbox" id="fqNewsOn">ニュースを</label>
+      <input id="fqNews" type="number" min="1" max="180" style="flex:0 1 100px"><span style="flex:none">分ごと</span>
+    </div>
     <div class="row"><button class="main" id="tkApply">この設定にして試しに流す</button></div>
+    <div class="card" style="margin-top:16px">
+      <span class="lab" style="margin:0">ニュースの受信状況</span>
+      <div id="newsSt">（確認中…）</div>
+      <div class="row"><button class="mini" id="newsReq">ニュースを取り寄せ直す</button></div>
+    </div>
   </section>
 
   <section>
@@ -296,6 +309,21 @@ $('#bulkSend').onclick=()=>{
 let tkTouched=false;
 $('#tkSize').addEventListener('input',()=>{$('#tkSizeV').textContent=$('#tkSize').value+'%';tkTouched=true});
 $$('input[name=tp],input[name=ts]').forEach(x=>x.addEventListener('change',()=>{tkTouched=true}));
+function fillFreq(f){
+  if(!f||tkTouched)return;
+  $('#fqWx').value=f.wx||5;$('#fqNews').value=f.newsEvery||10;$('#fqNewsOn').checked=f.news!==false;
+}
+function showNews(i){
+  const el=$('#newsSt');
+  if(!i||!i.n){el.textContent='まだ届いていません（Surfaceの常駐プログラムが動いているか確認してください）';return}
+  const min=Math.max(0,Math.round((Date.now()-i.at)/60000));
+  el.textContent=`${i.n}件 受信済み（${min<1?'1分以内':min+'分前'}に受信）`;
+}
+['fqWx','fqNews','fqNewsOn'].forEach(id=>$('#'+id).addEventListener('change',()=>{tkTouched=true}));
+$('#newsReq').onclick=async()=>{
+  if(!rid)return toast('先にリモコンIDを入れてください');
+  try{await fetch(NTFY+encodeURIComponent(rid),{method:'POST',body:JSON.stringify({to:'helper',cmd:'newsreq'})});toast('Surfaceの常駐プログラムに頼みました');logIt('ニュースを取り寄せ直す');$('#newsSt').textContent='取り寄せ中…（30秒ほど待っても変わらなければ、常駐プログラムに届いていません）'}catch(e){toast('送れませんでした')}
+};
 function fillTk(t){
   if(!t||tkTouched)return;
   const p=$(`input[name=tp][value=${t.pos||'bottom'}]`);if(p)p.checked=true;
@@ -305,7 +333,8 @@ function fillTk(t){
 $('#tkApply').onclick=async()=>{
   const pos=$('input[name=tp]:checked').value,speed=$('input[name=ts]:checked').value,size=+$('#tkSize').value;
   const name={bottom:'下',top:'上',middle:'真ん中',random:'ランダム'}[pos];
-  if(await send({cmd:'tkset',pos,size,speed,preview:true},'テロップ：'+name+'・'+size+'%'))tkTouched=false;
+  const wxEvery=+$('#fqWx').value||5,newsEvery=+$('#fqNews').value||10,news=$('#fqNewsOn').checked;
+  if(await send({cmd:'tkset',pos,size,speed,wxEvery,newsEvery,news,preview:true},'テロップ：'+name+'・'+size+'%／天気'+wxEvery+'分・ニュース'+(news?newsEvery+'分':'なし')))tkTouched=false;
 };
 
 /* ---- 流し方 ---- */
@@ -341,12 +370,13 @@ function listen(){
     try{
       const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;
       const m=JSON.parse(d.message);if(m.to!=='remote')return;
+      if(m.type==='news')showNews(m.info);
       if(m.type==='now'){showNow(m);if(m.id&&m.id!==cur){cur=String(m.id);renderList()}}
       if(m.type==='state'){
         ST={lists:(m.lists||[]).map(l=>({id:String(l.id),name:String(l.name),big:l.big||0,items:(l.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}))})),active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'}};
         cur=String(m.cur||cur);
         if(pendingNew){const n=ST.lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
-        renderAll();fillTk(m.tk);
+        renderAll();fillFreq(m.freq);fillTk(m.tk);showNews(m.newsInfo);
       }
     }catch(_){}
   };
