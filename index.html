@@ -82,6 +82,14 @@ video.on{opacity:1}
 </div>
 
 <style>
+#flow{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.fc{position:absolute;left:0;white-space:nowrap;font-weight:500;font-size:clamp(28px,4.2vw,52px);line-height:1.2;color:#fff;
+  text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 0 10px rgba(0,0,0,.6);will-change:transform}
+.fc.news{color:#fff3b0}.fc.hot{color:#ffc29a}.fc.cold{color:#a9d4ff}.fc.big{font-size:clamp(36px,5.6vw,72px)}
+</style>
+<div id="flow"></div>
+
+<style>
 #cap{position:fixed;right:clamp(16px,4vw,52px);bottom:clamp(16px,6vh,64px);max-width:44vw;text-align:right;font-size:clamp(15px,1.6vw,20px);color:var(--sub);text-shadow:0 2px 10px rgba(0,0,0,.6);opacity:0;transition:opacity 1.5s}
 #cap.on{opacity:1}
 </style>
@@ -163,6 +171,9 @@ dialog h2{margin:0 0 16px;font-weight:400;font-size:24px}
     <label for="sMax">1本の最大再生時間（分・0で最後まで）</label><input type="number" id="sMax" min="0" max="120">
     <label for="sShuf">順番をシャッフル</label><input type="checkbox" id="sShuf">
     <label for="sClock">時計と気温を右上に常に表示</label><input type="checkbox" id="sClock">
+    <label for="sWs">天気の出し方</label><select id="sWs" style="min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b1016;color:#fff;font-size:16px;padding:0 8px"><option value="flow">流れる（ニコニコ風）</option><option value="panel">左下のパネル</option><option value="both">両方</option></select>
+    <label for="sNews">ニュースの見出しを流す（Surfaceの常駐プログラムが必要）</label><input type="checkbox" id="sNews">
+    <label for="sNewsE">ニュースを流す間隔（分）</label><input type="number" id="sNewsE" min="1" max="180">
     <label for="sCap">動画のファイル名を右下に出す</label><input type="checkbox" id="sCap">
   </div>
   <p class="hint">初期値は大阪市（34.69, 135.50）です。別の場所にするときは、Googleマップで場所を右クリックすると出る緯度・経度を入れてください。</p>
@@ -176,7 +187,7 @@ dialog h2{margin:0 0 16px;font-weight:400;font-size:24px}
 <script>
 {
 const $=s=>document.querySelector(s);
-const DEF={yt:'',place:'大阪市',lat:34.69,lon:135.50,every:5,show:20,maxMin:0,shuffle:true,clock:true,caption:true};
+const DEF={yt:'',place:'大阪市',lat:34.69,lon:135.50,every:5,show:20,maxMin:0,shuffle:true,clock:true,caption:true,wstyle:'flow',news:true,newsEvery:10};
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem('fk-set')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('fk-set',JSON.stringify(S))}catch(e){}};
@@ -393,8 +404,53 @@ function schedule(){clearInterval(wTimer);wTimer=setInterval(showWeather,Math.ma
 async function showWeather(){
   if(screenOff)return;
   if(!W||Date.now()-W.at>30*60000)await loadWeather();
-  const p=$('#weather');p.classList.add('on');
-  clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('on'),Math.max(5,S.show)*1000);
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const st=reduce?'panel':(S.wstyle||'flow');
+  if(st!=='panel')flowWeather();
+  if(st!=='flow'){
+    const p=$('#weather');p.classList.add('on');
+    clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('on'),Math.max(5,S.show)*1000);
+  }
+}
+/* ---- ニコニコ風に流す ---- */
+let lanesBusy=[];
+function flowMsgs(){
+  if(!W)return [];
+  const c=W.current,d=W.daily,h=W.hourly;
+  const tx=k=>(WC[k]||['—'])[0];
+  const t=Math.round(c.temperature_2m),mx=Math.round(d.temperature_2m_max[0]),mn=Math.round(d.temperature_2m_min[0]);
+  const out=[
+    {t:`${S.place}　いま ${t}°　${tx(c.weather_code)}`,cls:'big'},
+    {t:`今日の最高 ${mx}°`,cls:'hot'},
+    {t:`最低 ${mn}°`,cls:'cold'},
+    {t:`降水確率 ${d.precipitation_probability_max[0]??'—'}%`,cls:(d.precipitation_probability_max[0]>=50?'cold':'')},
+    {t:`体感 ${Math.round(c.apparent_temperature)}°　湿度 ${c.relative_humidity_2m}%`,cls:''}
+  ];
+  let i=h.time.findIndex(x=>x>c.time);if(i<0)i=0;
+  for(let n=0;n<4;n++){const j=i+n*3;if(j>=h.time.length)break;
+    const p=h.precipitation_probability[j]??0;
+    out.push({t:`${+h.time[j].slice(11,13)}時 ${Math.round(h.temperature_2m[j])}° ${tx(h.weather_code[j])}${p>=30?' 傘'+p+'%':''}`,cls:p>=50?'cold':''});}
+  if(d.temperature_2m_max[1]!=null)out.push({t:`明日は ${tx(d.weather_code[1])}　${Math.round(d.temperature_2m_max[1])}° / ${Math.round(d.temperature_2m_min[1])}°`,cls:''});
+  return out;
+}
+function flowWeather(){flowItems(flowMsgs())}
+function flowItems(msgs){
+  const box=$('#flow');if(!msgs||!msgs.length||screenOff)return;
+  const H=innerHeight,top0=S.clock?0.24:0.08,band=0.9-top0,lanes=Math.max(4,Math.floor((H*band)/Math.max(44,H*0.085)));
+  msgs.forEach((m,k)=>setTimeout(()=>{
+    if(screenOff)return;
+    const now=Date.now();
+    let free=[];for(let l=0;l<lanes;l++)if(!(lanesBusy[l]>now))free.push(l);
+    const lane=free.length?free[Math.floor(Math.random()*free.length)]:Math.floor(Math.random()*lanes);
+    const el=document.createElement('div');el.className='fc '+m.cls;el.textContent=m.t;
+    el.style.top=(H*top0+lane*(H*band/lanes))+'px';
+    box.append(el);
+    const w=el.offsetWidth,dist=innerWidth+w,speed=Math.max(160,innerWidth/7);
+    const dur=dist/speed*1000;
+    lanesBusy[lane]=now+(w+80)/speed*1000;
+    const a=el.animate([{transform:`translateX(${innerWidth}px)`},{transform:`translateX(${-w}px)`}],{duration:dur,easing:'linear'});
+    a.onfinish=()=>el.remove();
+  },k*900+Math.random()*500));
 }
 setInterval(()=>{if(W&&Date.now()-W.at>30*60000)loadWeather()},5*60000);
 
@@ -474,6 +530,8 @@ const C={sShuf:'shuffle',sClock:'clock',sCap:'caption'};
 function openSet(){
   $('#sYt').value=S.yt;
   $('#sRid').value=S.rid;
+  $('#sWs').value=S.wstyle||'flow';
+  $('#sNews').checked=S.news!==false;$('#sNewsE').value=S.newsEvery||10;
   for(const id in F)$('#'+id).value=S[F[id]];
   for(const id in C)$('#'+id).checked=S[C[id]];
   $('#dlg').showModal();
@@ -483,6 +541,8 @@ $('#sCancel').onclick=()=>$('#dlg').close();
 $('#sSave').onclick=()=>{
   const oldLoc=S.lat+','+S.lon,oldShuf=S.shuffle,oldYt=S.yt;
   activeList().urls=$('#sYt').value.split(/\s+/).filter(Boolean);syncYt();
+  S.wstyle=$('#sWs').value;
+  S.news=$('#sNews').checked;S.newsEvery=Math.max(1,Math.min(180,+$('#sNewsE').value||10));armNews();
   const rid=$('#sRid').value.trim().replace(/[^\w-]/g,'');
   if(rid&&rid!==S.rid){S.rid=rid;connectRemote()}
   if(mode==='yt'&&S.yt!==oldYt){ytQ=parseYT(S.yt);if(S.shuffle)shuffleArr(ytQ);ytI=-1;ytNext()}
@@ -570,6 +630,13 @@ function onRemote(m){
   if(c==='next'){if(!screenOff)playNext();return}
   if(c==='weather'){showWeather();return}
   if(c==='status'){sendStatus();return}
+  if(c==='news'){
+    const it=(Array.isArray(m.items)?m.items:[]).map(x=>String(x).trim().slice(0,60)).filter(Boolean).slice(0,20);
+    if(it.length){NEWS={items:it,at:Date.now()};newsPos=0;try{localStorage.setItem('fk-news',JSON.stringify(NEWS))}catch(_){}}
+    if(m.flow)flowNews();
+    return;
+  }
+  if(c==='newsflow'){flowNews();return}
   if(c==='getlist'){sendState();return}
   if(c==='setlist'){
     const l=L(m.id)||activeList();
@@ -624,6 +691,19 @@ function connectRemote(){
   }catch(e){}
 }
 connectRemote();
+
+/* ---- ニュースの見出し（常駐プログラムが取ってきて送ってくる） ---- */
+let NEWS={items:[],at:0},newsPos=0,newsT=null;
+try{const n=JSON.parse(localStorage.getItem('fk-news')||'null');if(n&&Array.isArray(n.items))NEWS=n}catch(_){}
+function flowNews(){
+  if(!NEWS.items.length){remoteSend({to:'helper',cmd:'newsreq'});return}
+  const pick=[];for(let k=0;k<Math.min(5,NEWS.items.length);k++){pick.push({t:'ニュース　'+NEWS.items[newsPos%NEWS.items.length],cls:'news'});newsPos++}
+  flowItems(pick);
+  if(Date.now()-NEWS.at>40*60000)remoteSend({to:'helper',cmd:'newsreq'});
+}
+function armNews(){clearInterval(newsT);newsT=null;if(S.news!==false)newsT=setInterval(()=>{if(!$('#start').hidden)flowNews()},Math.max(1,S.newsEvery||10)*60000)}
+armNews();
+setTimeout(()=>remoteSend({to:'helper',cmd:'newsreq'}),3000);
 
 /* ---- 起動時の自動開始 ---- */
 if(parseYT(S.yt).length){
