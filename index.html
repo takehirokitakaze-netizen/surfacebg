@@ -401,7 +401,13 @@ setInterval(()=>{if(W&&Date.now()-W.at>30*60000)loadWeather()},5*60000);
 /* ---- 画面を消さない ---- */
 let lock=null;
 async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('#start').hidden&&!screenOff)wake()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!$('#start').hidden||screenOff)return;
+  wake();
+  /* ロック画面から戻ったとき、止まっていたら再生し直す */
+  setTimeout(()=>{try{if(mode==='yt'&&yt&&yt.getPlayerState()!==1)yt.playVideo()}catch(_){}
+    if(mode==='file'&&files.length&&vids[cur].paused)vids[cur].play().catch(()=>{})},800);
+});
 
 /* ---- 開始 ---- */
 function toFile(){mode='file';if(yt){try{yt.stopVideo()}catch(_){}}}
