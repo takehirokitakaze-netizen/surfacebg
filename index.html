@@ -88,14 +88,15 @@ video.on{opacity:1}
 .fc.news{color:#fff3b0}.fc.hot{color:#ffc29a}.fc.cold{color:#a9d4ff}.fc.big{font-size:clamp(36px,5.6vw,72px)}
 </style>
 <style>
-#ticker{position:fixed;left:0;right:0;bottom:0;height:clamp(56px,8vh,78px);display:flex;align-items:stretch;background:rgba(6,10,16,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,.14);opacity:0;transform:translateY(100%);transition:opacity .8s ease,transform .8s ease;pointer-events:none}
+#ticker{--k:1;position:fixed;left:0;right:0;bottom:0;height:calc(clamp(56px,8vh,78px) * var(--k));display:flex;align-items:stretch;background:rgba(6,10,16,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,.14);opacity:0;transform:translateY(100%);transition:opacity .8s ease,transform .8s ease;pointer-events:none}
 #ticker.on{opacity:1;transform:none}
-#tkLab{flex:none;display:flex;align-items:center;padding:0 clamp(16px,2vw,28px);background:var(--acc);color:#1a1405;font-weight:500;font-size:clamp(18px,2.2vw,26px);letter-spacing:.04em}
+#ticker.free{transform:none;border-bottom:1px solid rgba(255,255,255,.14)}
+#tkLab{flex:none;display:flex;align-items:center;padding:0 clamp(16px,2vw,28px);background:var(--acc);color:#1a1405;font-weight:500;font-size:calc(clamp(18px,2.2vw,26px) * var(--k));letter-spacing:.04em}
 #ticker[data-kind=news] #tkLab{background:#e9eef5}
 #tkWin{position:relative;flex:1;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 24px,#000 calc(100% - 24px),transparent)}
-#tkTxt{position:absolute;top:50%;left:0;transform:translate(100vw,-50%);white-space:nowrap;font-size:clamp(24px,3.1vw,38px);color:#fff;will-change:transform}
+#tkTxt{position:absolute;top:50%;left:0;transform:translate(100vw,-50%);white-space:nowrap;font-size:calc(clamp(24px,3.1vw,38px) * var(--k));color:#fff;will-change:transform}
 #tkTxt .tnow{font-weight:500}#tkTxt .hot{color:#ffc29a}#tkTxt .cold{color:#a9d4ff}#tkTxt .sep{color:rgba(255,255,255,.4)}
-body.tk #weather{bottom:calc(clamp(56px,8vh,78px) + 20px)}
+body.tk.tkb #weather{bottom:calc(clamp(56px,8vh,78px) * var(--k,1) + 20px)}
 </style>
 <div id="ticker"><div id="tkLab"></div><div id="tkWin"><div id="tkTxt"></div></div></div>
 
@@ -197,7 +198,7 @@ dialog h2{margin:0 0 16px;font-weight:400;font-size:24px}
 <script>
 {
 const $=s=>document.querySelector(s);
-const DEF={yt:'',place:'大阪市',lat:34.69,lon:135.50,every:5,show:20,maxMin:0,shuffle:true,clock:true,caption:true,wstyle:'flow',news:true,newsEvery:10};
+const DEF={yt:'',place:'大阪市',lat:34.69,lon:135.50,every:5,show:20,maxMin:0,shuffle:true,clock:true,caption:true,wstyle:'flow',news:true,newsEvery:10,tk:{pos:'bottom',size:100,speed:'normal'}};
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem('fk-set')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('fk-set',JSON.stringify(S))}catch(e){}};
@@ -450,6 +451,19 @@ function flowItems(msgs,label){
   if(!msgs||!msgs.length||screenOff)return;
   tkQ.push({msgs,label:label||''});if(!tkBusy)tkRun();
 }
+function placeTicker(){
+  const t=S.tk||(S.tk={pos:'bottom',size:100,speed:'normal'});
+  const bar=$('#ticker'),k=Math.max(.5,Math.min(2,(+t.size||100)/100));
+  bar.style.setProperty('--k',k);document.body.style.setProperty('--k',k);
+  const H=innerHeight,h=bar.offsetHeight||70*k,top0=S.clock?H*0.24:H*0.03;
+  let pos=t.pos||'bottom';
+  if(pos==='random')pos=['top','middle','bottom','y'][Math.floor(Math.random()*4)];
+  document.body.classList.toggle('tkb',pos==='bottom');
+  bar.classList.toggle('free',pos!=='bottom');
+  if(pos==='bottom'){bar.style.top='auto';bar.style.bottom='0px';return}
+  let y=pos==='top'?top0:pos==='middle'?(H-h)/2:top0+Math.random()*Math.max(0,H-h-top0);
+  bar.style.bottom='auto';bar.style.top=Math.round(y)+'px';
+}
 function tkRun(){
   const job=tkQ.shift();
   if(!job||screenOff){tkBusy=false;tkQ.length=0;return}
@@ -461,8 +475,10 @@ function tkRun(){
     if(i){const sep=document.createElement('span');sep.className='sep';sep.textContent='　｜　';txt.append(sep)}
     const sp=document.createElement('span');sp.className=m.cls||'';sp.textContent=m.t;txt.append(sp);
   });
+  placeTicker();
   document.body.classList.add('tk');bar.classList.add('on');$('#cap').classList.remove('on');
-  const W0=win.clientWidth,w=txt.offsetWidth,speed=Math.max(140,W0/9);
+  const sp={slow:0.7,normal:1,fast:1.4}[(S.tk||{}).speed]||1;
+  const W0=win.clientWidth,w=txt.offsetWidth,speed=Math.max(140,W0/9)*sp;
   const a=txt.animate([{transform:`translate(${W0}px,-50%)`},{transform:`translate(${-w}px,-50%)`}],{duration:(W0+w)/speed*1000,easing:'linear',delay:600});
   a.onfinish=()=>{
     if(tkQ.length&&!screenOff){tkRun();return}
@@ -591,7 +607,7 @@ function sendStatus(){
 }
 function sendState(){
   const mk=n=>S.lists.map(l=>({id:l.id,name:l.name,items:l.urls.map(u=>{const e=parseYT(u)[0];let t='';if(e&&e.v)t=TT[e.v]||'';else if(e&&e.list)t='（再生リスト）';return{u,t:t.slice(0,n),v:e&&e.v||''}})}));
-  const base={to:'remote',type:'state',active:S.active,rot:S.rot,cur:curVid(),screen:screenOff?'off':'on'};
+  const base={to:'remote',type:'state',tk:S.tk,active:S.active,rot:S.rot,cur:curVid(),screen:screenOff?'off':'on'};
   let o={...base,lists:mk(36)};
   if(JSON.stringify(o).length>3800)o.lists=mk(0);
   if(JSON.stringify(o).length>3800){o.lists=o.lists.map(l=>l.id===S.active?l:{id:l.id,name:l.name,items:[],big:l.items.length});}
@@ -651,10 +667,19 @@ function onRemote(m){
   if(c==='news'){
     const it=(Array.isArray(m.items)?m.items:[]).map(x=>String(x).trim().slice(0,60)).filter(Boolean).slice(0,20);
     if(it.length){NEWS={items:it,at:Date.now()};newsPos=0;try{localStorage.setItem('fk-news',JSON.stringify(NEWS))}catch(_){}}
-    if(m.flow)flowNews();
+    if(m.flow||newsWant)flowNews();
     return;
   }
   if(c==='newsflow'){flowNews();return}
+  if(c==='tkset'){
+    const t=S.tk||{};
+    if(['bottom','top','middle','random'].includes(m.pos))t.pos=m.pos;
+    if(m.size)t.size=Math.max(50,Math.min(200,+m.size||100));
+    if(['slow','normal','fast'].includes(m.speed))t.speed=m.speed;
+    S.tk=t;save();sendState();
+    if(m.preview&&!tkBusy){W?flowWeather():flowNews()}
+    return;
+  }
   if(c==='getlist'){sendState();return}
   if(c==='setlist'){
     const l=L(m.id)||activeList();
@@ -700,12 +725,18 @@ function onRemote(m){
     setTimeout(sendState,1500);
   }
 }
-let es=null;
+let es=null;const seenIds=new Set();
 function connectRemote(){
   try{
     if(es)es.close();
-    es=new EventSource(NTFY+encodeURIComponent(S.rid)+'/sse');
-    es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;onRemote(JSON.parse(d.message))}catch(_){}};
+    const t0=Math.floor(Date.now()/1000)-2;
+    es=new EventSource(NTFY+encodeURIComponent(S.rid)+'/sse?since=40m');
+    es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;
+      if(d.id){if(seenIds.has(d.id))return;seenIds.add(d.id);if(seenIds.size>300)seenIds.delete(seenIds.values().next().value)}
+      const m=JSON.parse(d.message);
+      /* 接続前に送られていた分は、ニュースだけ受け取る（昔の操作をやり直さないため） */
+      if(d.time&&d.time<t0&&!(m&&m.cmd==='news'))return;
+      onRemote(m)}catch(_){}};
   }catch(e){}
 }
 connectRemote();
@@ -713,8 +744,10 @@ connectRemote();
 /* ---- ニュースの見出し（常駐プログラムが取ってきて送ってくる） ---- */
 let NEWS={items:[],at:0},newsPos=0,newsT=null;
 try{const n=JSON.parse(localStorage.getItem('fk-news')||'null');if(n&&Array.isArray(n.items))NEWS=n}catch(_){}
+let newsWant=false;
 function flowNews(){
-  if(!NEWS.items.length){remoteSend({to:'helper',cmd:'newsreq'});return}
+  if(!NEWS.items.length){newsWant=true;remoteSend({to:'helper',cmd:'newsreq'});return}
+  newsWant=false;
   const pick=[];for(let k=0;k<Math.min(5,NEWS.items.length);k++){pick.push({t:NEWS.items[newsPos%NEWS.items.length],cls:''});newsPos++}
   flowItems(pick,'ニュース');
   if(Date.now()-NEWS.at>40*60000)remoteSend({to:'helper',cmd:'newsreq'});
@@ -722,6 +755,8 @@ function flowNews(){
 function armNews(){clearInterval(newsT);newsT=null;if(S.news!==false)newsT=setInterval(()=>{if(!$('#start').hidden)flowNews()},Math.max(1,S.newsEvery||10)*60000)}
 armNews();
 setTimeout(()=>remoteSend({to:'helper',cmd:'newsreq'}),3000);
+/* 常駐プログラムは60秒に1回しか応じないので、届いていなければ少し後にもう一度頼む */
+setTimeout(()=>{if(!NEWS.items.length||Date.now()-NEWS.at>40*60000)remoteSend({to:'helper',cmd:'newsreq'})},75000);
 
 /* ---- 起動時の自動開始 ---- */
 if(parseYT(S.yt).length){

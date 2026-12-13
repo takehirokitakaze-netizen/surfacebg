@@ -50,6 +50,10 @@ section{margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}
 #log{list-style:none;margin:10px 0 0;padding:0;font-size:14px;color:var(--sub)}
 #log li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 details{margin-top:12px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg label{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:#0a0f15;color:var(--ink);margin:0;cursor:pointer}
+.seg input{accent-color:var(--acc);width:18px;height:18px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
 summary{cursor:pointer;color:var(--sub)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#24303d;padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100vw - 32px)}
 #toast.on{opacity:1}
@@ -81,6 +85,26 @@ summary{cursor:pointer;color:var(--sub)}
     <button id="scrOff">画面オフ</button>
     <button id="scrOn">画面オン</button>
   </div>
+
+  <section>
+    <h2>テロップ（天気・ニュースの帯）</h2>
+    <span class="lab">出す場所</span>
+    <div class="seg" id="tkPos">
+      <label><input type="radio" name="tp" value="bottom" checked>下</label>
+      <label><input type="radio" name="tp" value="top">上</label>
+      <label><input type="radio" name="tp" value="middle">真ん中</label>
+      <label><input type="radio" name="tp" value="random">毎回ランダム</label>
+    </div>
+    <span class="lab" style="margin-top:16px">大きさ　<b id="tkSizeV">100%</b></span>
+    <input type="range" id="tkSize" min="50" max="200" step="10" value="100">
+    <span class="lab" style="margin-top:8px">流れる速さ</span>
+    <div class="seg">
+      <label><input type="radio" name="ts" value="slow">ゆっくり</label>
+      <label><input type="radio" name="ts" value="normal" checked>普通</label>
+      <label><input type="radio" name="ts" value="fast">速い</label>
+    </div>
+    <div class="row"><button class="main" id="tkApply">この設定にして試しに流す</button></div>
+  </section>
 
   <section>
     <h2>流し方</h2>
@@ -268,6 +292,22 @@ $('#bulkSend').onclick=()=>{
   $('#bulkBox').open=false;
 };
 
+/* ---- テロップ ---- */
+let tkTouched=false;
+$('#tkSize').addEventListener('input',()=>{$('#tkSizeV').textContent=$('#tkSize').value+'%';tkTouched=true});
+$$('input[name=tp],input[name=ts]').forEach(x=>x.addEventListener('change',()=>{tkTouched=true}));
+function fillTk(t){
+  if(!t||tkTouched)return;
+  const p=$(`input[name=tp][value=${t.pos||'bottom'}]`);if(p)p.checked=true;
+  const v=$(`input[name=ts][value=${t.speed||'normal'}]`);if(v)v.checked=true;
+  $('#tkSize').value=t.size||100;$('#tkSizeV').textContent=(t.size||100)+'%';
+}
+$('#tkApply').onclick=async()=>{
+  const pos=$('input[name=tp]:checked').value,speed=$('input[name=ts]:checked').value,size=+$('#tkSize').value;
+  const name={bottom:'下',top:'上',middle:'真ん中',random:'ランダム'}[pos];
+  if(await send({cmd:'tkset',pos,size,speed,preview:true},'テロップ：'+name+'・'+size+'%'))tkTouched=false;
+};
+
 /* ---- 流し方 ---- */
 $$('input[name=pm],input[name=pk],#every,#oneSel').forEach(x=>x.addEventListener('change',()=>{modeTouched=true}));
 $$('button[data-m]').forEach(b=>b.onclick=()=>{$('#every').value=b.dataset.m;modeTouched=true;$('input[name=pm][value=rot]').checked=true});
@@ -306,7 +346,7 @@ function listen(){
         ST={lists:(m.lists||[]).map(l=>({id:String(l.id),name:String(l.name),big:l.big||0,items:(l.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}))})),active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'}};
         cur=String(m.cur||cur);
         if(pendingNew){const n=ST.lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
-        renderAll();
+        renderAll();fillTk(m.tk);
       }
     }catch(_){}
   };
