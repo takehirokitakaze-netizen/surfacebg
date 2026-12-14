@@ -111,6 +111,11 @@ body.tk.tkb #weather{bottom:calc(clamp(56px,8vh,78px) * var(--k,1) + 20px)}
 .hl{list-style:none;margin:0;padding:0;display:grid;justify-items:start;gap:clamp(8px,1.6vh,16px)}
 .hl li{display:flex;gap:16px;align-items:baseline;font-size:calc(clamp(20px,2.9vw,40px) * var(--k,1));line-height:1.25;opacity:0;transform:translateX(-70px);transition:opacity .32s cubic-bezier(.2,.8,.2,1),transform .32s cubic-bezier(.2,.8,.2,1);border-left:5px solid var(--acc);padding:6px 22px 8px 16px;background:rgba(6,10,16,.58);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:0 10px 10px 0}
 .hl li.in{opacity:1;transform:none}
+.hl-tag.anniv{background:var(--acc)}
+.hl-sec{display:inline-block;margin:clamp(10px,2vh,20px) 0 clamp(6px,1.2vh,12px);padding:3px 14px;background:rgba(6,10,16,.6);border-radius:8px;font-size:calc(clamp(15px,1.8vw,22px) * var(--k,1));color:var(--acc);opacity:0;transition:opacity .3s}
+.hl-sec.in{opacity:1}
+.hl-sub{display:block;font-size:.6em;color:rgba(255,255,255,.8);margin-top:2px}
+.hl b.hl-year{min-width:auto;font-size:.75em;white-space:nowrap}
 .hl b{color:var(--acc);font-weight:500;min-width:1.3em;font-family:"Inter Tight",sans-serif}
 .wb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;align-content:space-between;gap:clamp(12px,2vw,24px);height:100%}
 .wb-card,.wb-chart{background:rgba(6,10,16,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:clamp(14px,2vw,26px);min-width:0}
@@ -517,15 +522,19 @@ const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const fmtNow=()=>{const n=new Date();return `${n.getMonth()+1}月${n.getDate()}日（${WD[n.getDay()]}） ${n.getHours()}:${String(n.getMinutes()).padStart(2,'0')}`};
 /* ---- ニュース：テレビのヘッドラインのように1行ずつ出す ---- */
 function runHeadline(job,gen){
-  const ov=$('#ov');ov.textContent='';
-  ov.style.setProperty('--k',Math.max(.6,Math.min(1.6,(+(S.tk||{}).size||100)/100)));
-  const head=mk('div','hl-head');head.append(mk('span','hl-tag','ニュース'),mk('span','hl-time',fmtNow()));
   const ol=mk('ol','hl');
   job.items.forEach((t,i)=>{const li=mk('li');li.append(mk('b','',String(i+1)),mk('span','',t));ol.append(li)});
+  showList('ニュース','',[ol],gen);
+}
+/* 見出し付きのリストを、1行ずつ出して、はみ出したら上下に送りながら見せる（ニュース・今日は何の日で共通） */
+function showList(tag,tagCls,blocks,gen){
+  const ov=$('#ov');ov.textContent='';
+  ov.style.setProperty('--k',Math.max(.6,Math.min(1.6,(+(S.tk||{}).size||100)/100)));
+  const head=mk('div','hl-head');head.append(mk('span','hl-tag'+(tagCls?' '+tagCls:''),tag),mk('span','hl-time',fmtNow()));
   const view=mk('div','hl-view'),wrap=mk('div','hl-wrap');
-  wrap.append(head,ol);view.append(wrap);ov.append(view);
+  wrap.append(head,...blocks);view.append(wrap);ov.append(view);
   ov.classList.add('on');document.body.classList.add('ovon');
-  const lis=[...ol.children];
+  const lis=[...wrap.querySelectorAll('.hl > li, .hl-sec')];
   /* 出てきた行が画面の下からはみ出したら、全体を少し上に送って見えるようにする */
   lis.forEach((li,i)=>ovT.push(setTimeout(()=>{
     li.classList.add('in');
@@ -549,6 +558,93 @@ function runHeadline(job,gen){
     ovT.push(setTimeout(()=>jobDone(gen),hold));
   },450+lis.length*420));
 }
+
+/* ---- 今日は何の日（ウィキペディアの「12月14日」のページから） ---- */
+let ANNIV=null;
+try{ANNIV=JSON.parse(localStorage.getItem('fk-anniv')||'null')}catch(_){}
+const todayKey=()=>{const n=new Date();return `${n.getMonth()+1}月${n.getDate()}日`};
+const CC={USA:'アメリカ',GBR:'イギリス',UK:'イギリス',FRA:'フランス',DEU:'ドイツ',GER:'ドイツ',CHN:'中国',PRC:'中国',KOR:'韓国',PRK:'北朝鮮',ITA:'イタリア',RUS:'ロシア',CAN:'カナダ',AUS:'オーストラリア',IND:'インド',BRA:'ブラジル',ESP:'スペイン',TWN:'台湾',ROC:'台湾',PHL:'フィリピン',THA:'タイ',VNM:'ベトナム',IDN:'インドネシア',MEX:'メキシコ',UN:'国際'};
+function wikiClean(t){
+  let s=String(t);
+  s=s.replace(/<ref[^>]*\/>/g,'').replace(/<ref[\s\S]*?<\/ref>/g,'').replace(/<!--[\s\S]*?-->/g,'');
+  for(let i=0;i<4;i++){
+    s=s.replace(/\{\{(?:JPN|日本)\}\}/g,'日本')
+     .replace(/\{\{(?:仮リンク|ill2?)\|([^|{}]*)[^{}]*\}\}/g,'$1')
+     .replace(/\{\{(?:lang|Lang)\|[^|{}]*\|([^|{}]*)\}\}/g,'$1')
+     .replace(/\{\{(?:[^|{}]*)\|([^|{}]*)\}\}/g,'$1')
+     .replace(/\{\{([A-Z]{2,3})\}\}/g,(m,c)=>CC[c]||'')
+     .replace(/\{\{[^{}]*\}\}/g,'');
+  }
+  s=s.replace(/（\s*）|\(\s*\)/g,'');
+  s=s.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/\[https?:[^\s\]]+\s?([^\]]*)\]/g,'$1');
+  s=s.replace(/'{2,}/g,'').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
+  return s;
+}
+function parseDay(wt){
+  const secs={};let cur='';
+  for(const line of String(wt).split('\n')){
+    const h=line.match(/^==\s*([^=].*?)\s*==\s*$/);
+    if(h){cur=h[1];secs[cur]=[];continue}
+    if(cur)secs[cur].push(line);
+  }
+  const pick=k=>Object.keys(secs).find(x=>x.includes(k))||'';
+  const evs=[];
+  for(const line of secs[pick('できごと')]||[]){
+    if(!/^\*[^*:]/.test(line))continue;
+    const c=wikiClean(line.replace(/^\*\s*/,''));
+    const m=c.match(/^((?:紀元前)?\d{1,4}年)[^-–—－]*?[-–—－]\s*(.+)$/);
+    if(m&&m[2].length>3)evs.push({y:m[1],t:m[2].slice(0,70)});
+  }
+  const days=[];
+  const L=secs[pick('記念日')]||[];
+  for(let i=0;i<L.length;i++){
+    const line=L[i];
+    if(!/^\*[^*:]/.test(line))continue;
+    const name=wikiClean(line.replace(/^\*\s*/,''));
+    if(!name)continue;
+    let desc='';
+    if(L[i+1]&&/^\*:|^:/.test(L[i+1]))desc=wikiClean(L[i+1].replace(/^\*?:+\s*/,''));
+    days.push({t:name.slice(0,40),d:desc.slice(0,60),jp:/日本/.test(name)});
+  }
+  return {evs,days};
+}
+async function loadAnniv(){
+  const key=todayKey();
+  if(ANNIV&&ANNIV.key===key&&(ANNIV.evs.length||ANNIV.days.length))return ANNIV;
+  try{
+    const u='https://ja.wikipedia.org/w/api.php?action=parse&format=json&formatversion=2&prop=wikitext&origin=*&page='+encodeURIComponent(key);
+    const r=await fetch(u);if(!r.ok)throw 0;
+    const j=await r.json();
+    const p=parseDay((j.parse||{}).wikitext||'');
+    ANNIV={key,...p};
+    try{localStorage.setItem('fk-anniv',JSON.stringify(ANNIV))}catch(_){}
+  }catch(e){}
+  return ANNIV&&ANNIV.key===key?ANNIV:null;
+}
+const sample=(a,n)=>{const c=a.slice();for(let i=c.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[c[i],c[j]]=[c[j],c[i]]}return c.slice(0,n)};
+const yNum=y=>{const n=parseInt(String(y).replace('紀元前',''));return String(y).startsWith('紀元前')?-n:n};
+async function runAnniv(job,gen){
+  const A=await loadAnniv();
+  if(gen!==tkGen)return;
+  if(!A||(!A.evs.length&&!A.days.length)){jobDone(gen);return}
+  const blocks=[];
+  if(A.days.length){
+    const jp=sample(A.days.filter(x=>x.jp),4),rest=sample(A.days.filter(x=>!x.jp),4);
+    const ds=jp.concat(rest).slice(0,4);
+    blocks.push(mk('div','hl-sec','記念日・年中行事'));
+    const ol=mk('ol','hl');
+    ds.forEach(x=>{const li=mk('li');li.append(mk('b','','◆'));const sp=mk('span','',x.t);if(x.d)sp.append(mk('small','hl-sub',x.d));li.append(sp);ol.append(li)});
+    blocks.push(ol);
+  }
+  if(A.evs.length){
+    blocks.push(mk('div','hl-sec','この日のできごと'));
+    const ol=mk('ol','hl');
+    sample(A.evs,5).sort((a,b)=>yNum(a.y)-yNum(b.y)).forEach(x=>{const li=mk('li');li.append(mk('b','hl-year',x.y),mk('span','',x.t));ol.append(li)});
+    blocks.push(ol);
+  }
+  showList('今日は何の日','anniv',blocks,gen);
+}
+function flowAnniv(now){enqueue({type:'anniv'},now)}
 /* ---- 天気：今日（左上）・明日（右上）・雨の予想グラフ（下） ---- */
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dayLabel=s=>{const [y,m,d]=String(s).split('-').map(Number);const D=new Date(y,m-1,d);return `${m}月${d}日（${WD[D.getDay()]}）`};
@@ -627,9 +723,9 @@ function tkRun(){
   const job=tkQ.shift();
   if(!job||screenOff){tkBusy=false;tkQ.length=0;hideAll();return}
   tkBusy=true;const gen=++tkGen;
-  if(job.type==='board'||job.type==='headline'){
+  if(job.type==='board'||job.type==='headline'||job.type==='anniv'){
     $('#ticker').classList.remove('on');document.body.classList.remove('tk');
-    (job.type==='board'?runBoard:runHeadline)(job,gen);return;
+    ({board:runBoard,headline:runHeadline,anniv:runAnniv})[job.type](job,gen);return;
   }
   $('#ov').classList.remove('on');document.body.classList.remove('ovon');
   const bar=$('#ticker'),win=$('#tkWin'),txt=$('#tkTxt');
@@ -758,7 +854,7 @@ function dbW(method,p,v){if(!DBURL)return Promise.resolve(false);return fetch(R(
 const dbPut=(p,v)=>dbW('PUT',p,v),dbPatch=(p,v)=>dbW('PATCH',p,v);
 const arr=v=>Array.isArray(v)?v.filter(x=>x!=null):(v&&typeof v==='object'?Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null):[]);
 const listsObj=()=>Object.fromEntries(S.lists.map((l,i)=>[l.id,{name:l.name,o:i,urls:l.urls}]));
-function pushAll(){return dbPatch('',{lists:listsObj(),active:S.active,rot:S.rot,shuffle:!!S.shuffle,tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10}})}
+function pushAll(){return dbPatch('',{lists:listsObj(),active:S.active,rot:S.rot,shuffle:!!S.shuffle,tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10,anniv:S.anniv!==false,annivEvery:S.annivEvery||30}})}
 
 let TT={};try{TT=JSON.parse(localStorage.getItem('fk-titles')||'{}')}catch(e){}
 function rememberTitle(id,t){
@@ -826,6 +922,7 @@ function runCmd(m){
   if(c==='next'){if(!screenOff)playNext();return}
   if(c==='weather'){showWeather(true);return}
   if(c==='newsflow'){flowNews(true);return}
+  if(c==='anniv'){flowAnniv(true);return}
   if(c==='preview'){if(m.what==='news')flowNews(true);else showWeather(true);return}
   if(c==='play'){
     const e=parseYT(String(m.url||''))[0];if(!e)return;
@@ -856,7 +953,7 @@ function applyM(){
   if(m.rot)S.rot={on:!!m.rot.on,every:+m.rot.every||60,pick:(!m.rot.pick||m.rot.pick==='all')?'all':arr(m.rot.pick).map(String)};
   if(typeof m.shuffle==='boolean')S.shuffle=m.shuffle;
   if(m.tk)S.tk={pos:m.tk.pos||'bottom',size:+m.tk.size||100,speed:m.tk.speed||'normal',wx:m.tk.wx||'board',nw:m.tk.nw||'headline',hold:+m.tk.hold||10};
-  if(m.freq){S.every=+m.freq.wx||S.every;S.news=m.freq.news!==false;S.newsEvery=+m.freq.newsEvery||S.newsEvery}
+  if(m.freq){S.every=+m.freq.wx||S.every;S.news=m.freq.news!==false;S.newsEvery=+m.freq.newsEvery||S.newsEvery;S.anniv=m.freq.anniv!==false;S.annivEvery=+m.freq.annivEvery||S.annivEvery||30}
   S.ng=m.ng?Object.keys(m.ng):[];
   if(m.titles)for(const k in m.titles)TT[k]=m.titles[k];
   if(m.news&&m.news.items){
@@ -864,15 +961,15 @@ function applyM(){
     if(it.length&&(+m.news.at||0)!==NEWS.at){NEWS={items:it,at:+m.news.at||Date.now()};newsPos=0;try{localStorage.setItem('fk-news',JSON.stringify(NEWS))}catch(_){} if(newsWant)flowNews(true)}
   }
   syncYt();save();
-  const sig={active:S.active,urls:S.yt,rot:JSON.stringify(S.rot),shuf:S.shuffle,freq:[S.every,S.news,S.newsEvery].join(),ng:S.ng.join()};
+  const sig={active:S.active,urls:S.yt,rot:JSON.stringify(S.rot),shuf:S.shuffle,freq:[S.every,S.news,S.newsEvery,S.anniv,S.annivEvery].join(),ng:S.ng.join()};
   if(prevSig){
     if(sig.active!==prevSig.active)useList(S.active,true);
     else if(sig.urls!==prevSig.urls)reloadQueue(true);
     if(sig.shuf!==prevSig.shuf&&mode==='yt'&&yt){reloadQueue(true);try{yt.setShuffle(S.shuffle)}catch(_){}}
     if(sig.rot!==prevSig.rot){armRot();sendStatus()}
-    if(sig.freq!==prevSig.freq){schedule();armNews()}
+    if(sig.freq!==prevSig.freq){schedule();armNews();armAnniv()}
     if(sig.ng!==prevSig.ng){const v=curVid();if(v&&S.ng.includes(v)&&!screenOff)playNext()}
-  }else{armRot();schedule();armNews()}
+  }else{armRot();schedule();armNews();armAnniv()}
   prevSig=sig;
   const c=m.cmd;
   if(c&&c.n&&c.n!==lastCmd){lastCmd=c.n;if(!first)runCmd(c)}
@@ -912,8 +1009,10 @@ function flowNews(now){
   if(nw==='headline')enqueue({type:'headline',items:pick},now);
   else flowItems(pick.map(t=>({t,cls:''})),'ニュース',now);
 }
+let annivT=null;
+function armAnniv(){clearInterval(annivT);annivT=null;if(S.anniv!==false)annivT=setInterval(()=>{if(!$('#start').hidden)flowAnniv()},Math.max(5,S.annivEvery||30)*60000)}
 function armNews(){clearInterval(newsT);newsT=null;if(S.news!==false)newsT=setInterval(()=>{if(!$('#start').hidden)flowNews()},Math.max(1,S.newsEvery||10)*60000)}
-armNews();
+armNews();armAnniv();
 
 /* ---- 起動時の自動開始 ---- */
 if(parseYT(S.yt).length){

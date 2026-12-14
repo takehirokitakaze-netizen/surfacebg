@@ -103,6 +103,7 @@ summary{cursor:pointer;color:var(--sub)}
     <button id="next">次の動画へ</button>
     <button id="weather">天気を表示</button>
     <button id="newsB">ニュースを流す</button>
+    <button id="annivB">今日は何の日</button>
     <button id="scrOff">画面オフ</button>
     <button id="scrOn">画面オン</button>
   </div>
@@ -149,6 +150,10 @@ summary{cursor:pointer;color:var(--sub)}
     <div class="row">
       <label class="opt" style="margin:0;color:var(--ink)"><input type="checkbox" id="fqNewsOn">ニュースを</label>
       <input id="fqNews" type="number" min="1" max="180" style="flex:0 1 100px"><span style="flex:none">分ごと</span>
+    </div>
+    <div class="row">
+      <label class="opt" style="margin:0;color:var(--ink)"><input type="checkbox" id="fqAnnivOn">今日は何の日を</label>
+      <input id="fqAnniv" type="number" min="5" max="720" style="flex:0 1 100px"><span style="flex:none">分ごと</span>
     </div>
     <div class="row"><button class="main" id="tkApply">この設定にする</button><button id="tryWx">天気を試しに出す</button><button id="tryNews">ニュースを試しに出す</button></div>
     <div class="card" style="margin-top:16px">
@@ -265,7 +270,7 @@ async function send(o,label){
   if(!DBURL){toast('db.txt が見つかりません（GitHubに置いてください）');return false}
   try{
     const c=o.cmd;
-    if(['next','weather','newsflow','screenoff','screenon','newsreq'].includes(c))await cmd(c);
+    if(['next','weather','newsflow','screenoff','screenon','newsreq','anniv'].includes(c))await cmd(c);
     else if(c==='status'||c==='getlist'||c==='getng'){render(true)}
     else if(c==='play'){
       const k=keyU(o.url);
@@ -292,7 +297,7 @@ async function send(o,label){
     }
     else if(c==='shuffle')await dbW('PUT','shuffle',!!o.on);
     else if(c==='tkset'){
-      await dbW('PATCH','',{tk:{pos:o.pos,size:o.size,speed:o.speed,wx:o.wx,nw:o.nw,hold:o.hold},freq:{wx:o.wxEvery,news:o.news,newsEvery:o.newsEvery}});
+      await dbW('PATCH','',{tk:{pos:o.pos,size:o.size,speed:o.speed,wx:o.wx,nw:o.nw,hold:o.hold},freq:{wx:o.wxEvery,news:o.news,newsEvery:o.newsEvery,anniv:o.anniv,annivEvery:o.annivEvery}});
     }
     else if(c==='ng'){
       const upd={['ng/'+o.id]:o.title||''};
@@ -316,6 +321,7 @@ $('#url').addEventListener('keydown',e=>{if(e.key==='Enter')playUrl($('#url').va
 $('#next').onclick=()=>send({cmd:'next'},'次の動画へ');
 $('#weather').onclick=()=>send({cmd:'weather'},'天気を表示');
 $('#newsB').onclick=()=>send({cmd:'newsflow'},'ニュースを流す');
+$('#annivB').onclick=()=>send({cmd:'anniv'},'今日は何の日');
 $('#scrOff').onclick=()=>send({cmd:'screenoff'},'画面オフ');
 $('#scrOn').onclick=()=>send({cmd:'screenon'},'画面オン');
 
@@ -419,6 +425,7 @@ $$('input[name=tp],input[name=ts],input[name=wx],input[name=nw],#hold').forEach(
 function fillFreq(f){
   if(!f||tkTouched)return;
   $('#fqWx').value=f.wx||5;$('#fqNews').value=f.newsEvery||10;$('#fqNewsOn').checked=f.news!==false;
+  $('#fqAnniv').value=f.annivEvery||30;$('#fqAnnivOn').checked=f.anniv!==false;
 }
 function showNews(i){
   const el=$('#newsSt');
@@ -426,7 +433,7 @@ function showNews(i){
   const min=Math.max(0,Math.round((Date.now()-i.at)/60000));
   el.textContent=`${i.n}件 受信済み（${min<1?'1分以内':min+'分前'}に受信）`;
 }
-['fqWx','fqNews','fqNewsOn'].forEach(id=>{$('#'+id).addEventListener('change',()=>{tkTouched=true});$('#'+id).addEventListener('input',()=>{tkTouched=true})});
+['fqWx','fqNews','fqNewsOn','fqAnniv','fqAnnivOn'].forEach(id=>{$('#'+id).addEventListener('change',()=>{tkTouched=true});$('#'+id).addEventListener('input',()=>{tkTouched=true})});
 $('#catSave').onclick=async()=>{
   const list=$$('#catBox input:checked').map(x=>x.value);
   if(!list.length)return toast('分野を1つ以上選んでください');
@@ -453,9 +460,10 @@ $('#tkApply').onclick=async()=>{
   const pos=$('input[name=tp]:checked').value,speed=$('input[name=ts]:checked').value,size=+$('#tkSize').value;
   const name={bottom:'下',top:'上',middle:'真ん中',random:'ランダム'}[pos];
   const wxEvery=+$('#fqWx').value||5,newsEvery=+$('#fqNews').value||10,news=$('#fqNewsOn').checked;
+  const annivEvery=Math.max(5,+$('#fqAnniv').value||30),anniv=$('#fqAnnivOn').checked;
   const wx=$('input[name=wx]:checked').value,nw=$('input[name=nw]:checked').value,hold=Math.max(3,Math.min(120,+$('#hold').value||10));
-  rememberUi({pos,size,speed,wx,nw,hold},{wx:wxEvery,news,newsEvery});
-  if(await send({cmd:'tkset',pos,size,speed,wx,nw,hold,wxEvery,newsEvery,news},'テロップ：'+name+'・'+size+'%／天気'+wxEvery+'分・ニュース'+(news?newsEvery+'分':'なし')))tkTouched=false;
+  rememberUi({pos,size,speed,wx,nw,hold},{wx:wxEvery,news,newsEvery,anniv,annivEvery});
+  if(await send({cmd:'tkset',pos,size,speed,wx,nw,hold,wxEvery,newsEvery,news,anniv,annivEvery},'テロップ：'+name+'・'+size+'%／天気'+wxEvery+'分・ニュース'+(news?newsEvery+'分':'なし')))tkTouched=false;
 };
 
 /* ---- 流し方 ---- */
