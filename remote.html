@@ -67,6 +67,10 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
 summary{cursor:pointer;color:var(--sub)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#24303d;padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100vw - 32px)}
 #toast.on{opacity:1}
+#undo{position:fixed;left:50%;bottom:24px;transform:translate(-50%,140%);display:flex;gap:14px;align-items:center;background:#24303d;padding:10px 12px 10px 20px;border-radius:999px;transition:transform .3s;max-width:calc(100vw - 32px);z-index:5}
+#undo.on{transform:translate(-50%,0)}
+#undo button{min-height:40px;font-size:14px;flex:none}
+#list li.found{border-color:var(--acc);box-shadow:0 0 0 4px rgba(255,211,107,.45);background:#26303b}
 @media(max-width:560px){#list li{grid-template-columns:minmax(0,1fr)}#list .b{justify-content:flex-start}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -86,7 +90,7 @@ summary{cursor:pointer;color:var(--sub)}
         <div id="conn" style="color:var(--sub);font-size:12px;margin-top:4px"></div>
       </div>
     </div>
-    <div class="row" style="margin-top:10px"><button class="warn" id="ngNow" hidden>イマイチ（今後流さない）</button></div>
+    <div class="row" style="margin-top:10px"><button id="findNow" hidden>リストのどれか探す</button><button class="warn" id="ngNow" hidden>イマイチ（削除）</button></div>
   </div>
 
   <button class="main big" id="pastePlay">コピーしたURLを今すぐ流す</button>
@@ -199,10 +203,7 @@ summary{cursor:pointer;color:var(--sub)}
     <h2>最近流れた動画</h2>
     <p style="color:var(--sub);font-size:14px;margin:0">見逃した動画も、ここからイマイチにできます。</p>
     <ul class="hist" id="hist"><li class="s" style="display:block;background:none">まだありません</li></ul>
-    <details id="ngBox">
-      <summary>流さないことにした動画（<span id="ngN">0</span>本）</summary>
-      <ul class="hist" id="ngList"></ul>
-    </details>
+    <div hidden><span id="ngN">0</span><ul id="ngList"></ul></div>
   </section>
 
   <section>
@@ -216,6 +217,7 @@ summary{cursor:pointer;color:var(--sub)}
   </section>
 </main>
 <div id="toast"></div>
+<div id="undo"><span id="undoT"></span><button class="main" id="undoB">取り消す</button></div>
 
 <script>
 {
@@ -334,6 +336,7 @@ function renderList(){
   if(!l.items.length)empty('このリストは空です。上の欄からURLを追加してください');
   l.items.forEach((it,i)=>{
     const li=document.createElement('li');const now=it.v&&it.v===cur&&l.id===ST.active;if(now)li.className='cur';
+    if(FOUND&&FOUND.u===it.u&&Date.now()<FOUND.until)li.classList.add('found');
     const info=document.createElement('div');
     const t=document.createElement('div');t.className='t';t.textContent=(now?'▶ ':'')+(it.t||'（まだ流れていない動画）');
     const u=document.createElement('div');u.className='u';u.textContent=it.u;
@@ -451,8 +454,38 @@ let nowId='',nowTitle='';
 const thumb=v=>'https://i.ytimg.com/vi/'+encodeURIComponent(v)+'/mqdefault.jpg';
 function ng(v,t){
   if(!v)return;
-  if(!confirm('「'+(t||v)+'」を今後流さないようにします。よろしいですか？'))return;
-  send({cmd:'ng',id:v,title:t||''},'イマイチ：'+(t||v));
+  /* リストに直接入っていた元のURLを覚えておく（取り消し用） */
+  const back=Object.keys(M.lists||{}).map(id=>({id,urls:urlsOf(id)})).filter(x=>x.urls.some(u=>vOf(u)===v));
+  send({cmd:'ng',id:v,title:t||''},'イマイチで削除：'+(t||v)).then(ok=>{
+    if(!ok)return;
+    HIST=HIST.filter(x=>x.v!==v);try{localStorage.setItem('fk-hist',JSON.stringify(HIST))}catch(e){}renderHist();
+    showUndo('「'+(t||v).slice(0,24)+'」を削除しました',async()=>{
+      const upd={['ng/'+v]:null};back.forEach(b=>{upd['lists/'+b.id+'/urls']=b.urls});
+      try{await dbW('PATCH','',upd);toast('元に戻しました')}catch(e){toast('戻せませんでした')}
+    });
+  });
+}
+function showUndo(text,fn){
+  const u=$('#undo');$('#undoT').textContent=text;u.classList.add('on');
+  $('#undoB').onclick=()=>{u.classList.remove('on');fn()};
+  clearTimeout(u._t);u._t=setTimeout(()=>u.classList.remove('on'),8000);
+}
+/* 今流れている動画が、リストのどれかを探して光らせる */
+let FOUND=null;
+function findNow(){
+  if(!nowId)return toast('今は再生中の動画がありません');
+  const l=LL(ST.active);if(!l)return;
+  editId=l.id;$('#editSel').value=l.id;renderList();
+  let i=l.items.findIndex(it=>it.v===nowId),note='';
+  if(i<0){
+    const pls=l.items.map((it,k)=>!it.v?k:-1).filter(k=>k>=0);
+    if(pls.length===1){i=pls[0];note='（この再生リストの中の1本です）'}
+    else return toast(pls.length?'リストの中の再生リストのどれかに入っている動画です':'この動画は今のリストに入っていません');
+  }
+  FOUND={u:l.items[i].u,until:Date.now()+5000};renderList();setTimeout(renderList,5100);
+  const row=$$('#list li')[i];if(!row)return;
+  row.scrollIntoView({behavior:'smooth',block:'center'});
+  if(note)toast(note);
 }
 function histRow(h,btns){
   const li=document.createElement('li');
@@ -482,12 +515,13 @@ function renderNg(m){
   (m.items||[]).forEach(x=>{const v=String(x.v||''),t=String(x.t||'');ul.append(histRow({v,t},[['戻す（また流す）',()=>send({cmd:'unng',id:v},'イマイチを取り消し：'+(t||v))]]))});
 }
 $('#ngNow').onclick=()=>ng(nowId,nowTitle);
+$('#findNow').onclick=findNow;
 renderHist();
 try{const u=JSON.parse(localStorage.getItem('fk-ui')||'{}');if(u.tk)fillTk(u.tk);if(u.freq)fillFreq(u.freq)}catch(e){}
 
 function showNow(m){
   nowId=m.screen==='off'?'':String(m.id||'');nowTitle=String(m.title||'');
-  $('#ngNow').hidden=!nowId;
+  $('#ngNow').hidden=!nowId;$('#findNow').hidden=!nowId;
   const img=$('#nowImg');if(nowId){img.src=thumb(nowId);img.hidden=false}else img.hidden=true;
   if(nowId)addHist(nowId,nowTitle);
   $('#nowT').textContent=m.screen==='off'?'画面オフ中':(m.title||'（タイトル不明）');
