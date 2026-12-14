@@ -101,6 +101,36 @@ body.tk.tkb #weather{bottom:calc(clamp(56px,8vh,78px) * var(--k,1) + 20px)}
 <div id="ticker"><div id="tkLab"></div><div id="tkWin"><div id="tkTxt"></div></div></div>
 
 <style>
+.ov{position:fixed;inset:0;z-index:40;visibility:hidden;opacity:0;transition:opacity .45s,visibility 0s .45s;background:transparent;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);padding:clamp(18px,4vh,48px) clamp(18px,4vw,64px);overflow:hidden;pointer-events:none}
+.ov.on{visibility:visible;opacity:1;transition:opacity .45s}
+.hl-head{display:flex;align-items:baseline;gap:16px;margin-bottom:clamp(12px,2.6vh,30px)}
+.hl-tag{background:#e9eef5;color:#10151c;text-shadow:none;font-weight:500;padding:4px 18px;font-size:calc(clamp(18px,2.2vw,28px) * var(--k,1))}
+.hl-time{color:#fff;background:rgba(6,10,16,.55);padding:4px 12px;border-radius:8px;font-size:clamp(14px,1.6vw,20px)}
+.hl{list-style:none;margin:0;padding:0;display:grid;justify-items:start;gap:clamp(8px,1.6vh,16px)}
+.hl li{display:flex;gap:16px;align-items:baseline;font-size:calc(clamp(20px,2.9vw,40px) * var(--k,1));line-height:1.25;opacity:0;transform:translateX(-70px);transition:opacity .32s cubic-bezier(.2,.8,.2,1),transform .32s cubic-bezier(.2,.8,.2,1);border-left:5px solid var(--acc);padding:6px 22px 8px 16px;background:rgba(6,10,16,.58);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:0 10px 10px 0}
+.hl li.in{opacity:1;transform:none}
+.hl b{color:var(--acc);font-weight:500;min-width:1.3em;font-family:"Inter Tight",sans-serif}
+.wb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;align-content:space-between;gap:clamp(12px,2vw,24px);height:100%}
+.wb-card,.wb-chart{background:rgba(6,10,16,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:clamp(14px,2vw,26px);min-width:0}
+.wb-chart{grid-column:1/-1;display:flex;flex-direction:column;min-height:0}
+#rainBox{flex:1;height:clamp(150px,30vh,280px)}
+.pop{opacity:0;transform:scale(.96) translateY(10px);transition:opacity .3s,transform .3s}
+.pop.in{opacity:1;transform:none}
+.wb-h{color:var(--sub);font-size:clamp(14px,1.5vw,20px);margin-bottom:6px}
+.wb-h b{color:#fff;font-weight:500}
+.wb-main{display:flex;align-items:center;gap:clamp(10px,2vw,28px)}
+.wb-main svg{flex:none;width:clamp(72px,9vw,128px);height:auto}
+.wb-temp{font-family:"Inter Tight",sans-serif;font-weight:200;font-size:clamp(52px,7vw,100px);line-height:1}
+.wb-desc{font-size:clamp(18px,2.3vw,30px);font-weight:500}
+.wb-mm{font-family:"Inter Tight",sans-serif;font-size:clamp(28px,3.4vw,48px);font-weight:300;line-height:1.1}
+.wb-rows{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;color:var(--sub);font-size:clamp(14px,1.5vw,20px)}
+.wb-rows b{color:#fff;font-weight:400;font-size:1.25em;margin-left:4px}
+.hi{color:#ffc29a!important}
+body.ovon #clock{opacity:0}.lo{color:#a9d4ff!important}
+</style>
+<div id="ov" class="ov"></div>
+
+<style>
 #cap{position:fixed;right:clamp(16px,4vw,52px);bottom:clamp(16px,6vh,64px);max-width:44vw;text-align:right;font-size:clamp(15px,1.6vw,20px);color:var(--sub);text-shadow:0 2px 10px rgba(0,0,0,.6);opacity:0;transition:opacity 1.5s}
 #cap.on{opacity:1}
 </style>
@@ -182,7 +212,7 @@ dialog h2{margin:0 0 16px;font-weight:400;font-size:24px}
     <label for="sMax">1本の最大再生時間（分・0で最後まで）</label><input type="number" id="sMax" min="0" max="120">
     <label for="sShuf">順番をシャッフル</label><input type="checkbox" id="sShuf">
     <label for="sClock">時計と気温を右上に常に表示</label><input type="checkbox" id="sClock">
-    <label for="sWs">天気の出し方</label><select id="sWs" style="min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b1016;color:#fff;font-size:16px;padding:0 8px"><option value="flow">下の帯で流す（テロップ）</option><option value="panel">左下のパネル</option><option value="both">両方</option></select>
+    <label for="sWs">天気の出し方</label><select id="sWs" style="min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0b1016;color:#fff;font-size:16px;padding:0 8px"><option value="board">画面いっぱいに大きく表示</option><option value="flow">下の帯で流す（テロップ）</option><option value="panel">左下のパネル</option></select>
     <label for="sNews">ニュースの見出しを流す（Surfaceの常駐プログラムが必要）</label><input type="checkbox" id="sNews">
     <label for="sNewsE">ニュースを流す間隔（分）</label><input type="number" id="sNewsE" min="1" max="180">
     <label for="sCap">動画のファイル名を右下に出す</label><input type="checkbox" id="sCap">
@@ -198,7 +228,7 @@ dialog h2{margin:0 0 16px;font-weight:400;font-size:24px}
 <script>
 {
 const $=s=>document.querySelector(s);
-const DEF={yt:'',place:'大阪市',lat:34.69,lon:135.50,every:5,show:20,maxMin:0,shuffle:true,clock:true,caption:true,wstyle:'flow',news:true,newsEvery:10,tk:{pos:'bottom',size:100,speed:'normal'}};
+const DEF={yt:'',place:'大阪市',lat:34.69,lon:135.50,every:5,show:20,maxMin:0,shuffle:true,clock:true,caption:true,wstyle:'flow',news:true,newsEvery:10,tk:{pos:'bottom',size:100,speed:'normal',wx:'board',nw:'headline',hold:10}};
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem('fk-set')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('fk-set',JSON.stringify(S))}catch(e){}};
@@ -392,8 +422,8 @@ let W=null;
 async function loadWeather(){
   const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.lat}&longitude=${S.lon}`+
     '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day'+
-    '&hourly=temperature_2m,weather_code,precipitation_probability,is_day'+
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'+
+    '&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,is_day'+
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum'+
     '&timezone=auto&forecast_days=2&wind_speed_unit=ms';
   try{
     const r=await fetch(u);if(!r.ok)throw new Error(r.status);
@@ -428,9 +458,10 @@ async function showWeather(now){
   if(screenOff)return;
   if(!W||Date.now()-W.at>30*60000)await loadWeather();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const st=reduce?'panel':(S.wstyle||'flow');
-  if(st!=='panel')flowWeather(now);
-  if(st!=='flow'){
+  const st=reduce?'panel':((S.tk||{}).wx||'board');
+  if(st==='board'){enqueue({type:'board'},now);return}
+  if(st==='flow')flowWeather(now);
+  else{
     const p=$('#weather');p.classList.add('on');
     clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('on'),Math.max(5,S.show)*1000);
   }
@@ -458,18 +489,102 @@ function flowMsgs(){
 }
 function flowWeather(now){flowItems(flowMsgs(),'天気',now)}
 /* ---- 下の帯（テロップ）で流す ---- */
-const tkQ=[];let tkBusy=false,tkAnim=null,tkGen=0;
-/* now=true のとき（リモコンで頼まれたとき）は、流れている途中のものを打ち切って、すぐに流す */
-function flowItems(msgs,label,now){
-  if(!msgs||!msgs.length||screenOff)return;
-  const job={msgs,label:label||''};
+const tkQ=[];let tkBusy=false,tkAnim=null,tkGen=0,ovT=[];
+/* now=true のとき（リモコンで頼まれたとき）は、表示中のものを打ち切って、すぐに出す */
+function enqueue(job,now){
+  if(screenOff)return;
   if(now){
     tkQ.length=0;
-    const wasOn=$('#ticker').classList.contains('on');
-    if(tkAnim){tkAnim.onfinish=null;tkAnim.cancel();tkAnim=null}
-    job.keep=wasOn;tkQ.push(job);tkRun();return;
+    job.keep=$('#ticker').classList.contains('on');
+    stopCur();tkQ.push(job);tkRun();return;
   }
   tkQ.push(job);if(!tkBusy)tkRun();
+}
+function flowItems(msgs,label,now){if(msgs&&msgs.length)enqueue({type:'ticker',msgs,label:label||''},now)}
+function stopCur(){if(tkAnim){tkAnim.onfinish=null;tkAnim.cancel();tkAnim=null}ovT.forEach(clearTimeout);ovT=[]}
+function hideAll(){$('#ticker').classList.remove('on');document.body.classList.remove('tk','ovon');$('#ov').classList.remove('on')}
+function jobDone(gen){
+  if(gen!==tkGen)return;
+  tkAnim=null;
+  if(tkQ.length&&!screenOff){if(tkQ[0].type==='ticker'&&$('#ticker').classList.contains('on'))tkQ[0].keep=true;tkRun();return}
+  hideAll();
+  setTimeout(()=>{if(gen!==tkGen)return;tkBusy=false;if(tkQ.length)tkRun()},900);
+}
+const holdMs=()=>Math.max(3,Math.min(120,+(S.tk||{}).hold||10))*1000;
+const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const fmtNow=()=>{const n=new Date();return `${n.getMonth()+1}月${n.getDate()}日（${WD[n.getDay()]}） ${n.getHours()}:${String(n.getMinutes()).padStart(2,'0')}`};
+/* ---- ニュース：テレビのヘッドラインのように1行ずつ出す ---- */
+function runHeadline(job,gen){
+  const ov=$('#ov');ov.textContent='';
+  ov.style.setProperty('--k',Math.max(.6,Math.min(1.6,(+(S.tk||{}).size||100)/100)));
+  const head=mk('div','hl-head');head.append(mk('span','hl-tag','ニュース'),mk('span','hl-time',fmtNow()));
+  const ol=mk('ol','hl');
+  job.items.forEach((t,i)=>{const li=mk('li');li.append(mk('b','',String(i+1)),mk('span','',t));ol.append(li)});
+  ov.append(head,ol);ov.classList.add('on');document.body.classList.add('ovon');
+  const lis=[...ol.children];
+  lis.forEach((li,i)=>ovT.push(setTimeout(()=>li.classList.add('in'),450+i*420)));
+  ovT.push(setTimeout(()=>jobDone(gen),450+lis.length*420+holdMs()));
+}
+/* ---- 天気：今日（左上）・明日（右上）・雨の予想グラフ（下） ---- */
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dayLabel=s=>{const [y,m,d]=String(s).split('-').map(Number);const D=new Date(y,m-1,d);return `${m}月${d}日（${WD[D.getDay()]}）`};
+const iconAt=(k,night,x,y,s)=>`<svg x="${x}" y="${y}" width="${s}" height="${s}" viewBox="0 0 48 48">${(ICONS[k]||ICONS.cloud)(night)}</svg>`;
+async function runBoard(job,gen){
+  if(!W||Date.now()-W.at>30*60000)await loadWeather();
+  if(gen!==tkGen)return;
+  if(!W){jobDone(gen);return}
+  const c=W.current,d=W.daily,r=n=>Math.round(+n);
+  const [tx,k]=WC[c.weather_code]||['—','cloud'];
+  const [tx2,k2]=WC[d.weather_code[1]]||['—','cloud'];
+  const ov=$('#ov');
+  ov.innerHTML=`<div class="wb">
+  <section class="wb-card pop">
+    <div class="wb-h"><b>今日</b>　${dayLabel(d.time[0])}　${esc(S.place)}</div>
+    <div class="wb-main">${icon(k,!c.is_day,120)}<div><div class="wb-temp">${r(c.temperature_2m)}°</div><div class="wb-desc">${tx}</div></div></div>
+    <div class="wb-rows"><span>最高<b class="hi">${r(d.temperature_2m_max[0])}°</b></span><span>最低<b class="lo">${r(d.temperature_2m_min[0])}°</b></span><span>降水確率<b>${d.precipitation_probability_max[0]??'—'}%</b></span><span>体感<b>${r(c.apparent_temperature)}°</b></span><span>湿度<b>${c.relative_humidity_2m}%</b></span></div>
+  </section>
+  <section class="wb-card pop">
+    <div class="wb-h"><b>明日</b>　${dayLabel(d.time[1])}</div>
+    <div class="wb-main">${icon(k2,false,120)}<div><div class="wb-temp"><span class="hi">${r(d.temperature_2m_max[1])}°</span><span style="font-size:.5em;color:var(--sub)"> / </span><span class="lo" style="font-size:.7em">${r(d.temperature_2m_min[1])}°</span></div><div class="wb-desc">${tx2}</div></div></div>
+    <div class="wb-rows"><span>降水確率<b>${d.precipitation_probability_max[1]??'—'}%</b></span><span>雨量（1日）<b>${(+(d.precipitation_sum||[])[1]||0).toFixed(1)}mm</b></span></div>
+  </section>
+  <section class="wb-chart pop"><div class="wb-h"><b>雨の予想</b>　今日と明日・1時間ごとの雨量（mm）</div><div id="rainBox"></div></section>
+</div>`;
+  ov.classList.add('on');document.body.classList.add('ovon');
+  requestAnimationFrame(()=>{
+    drawRain();
+    ov.querySelectorAll('.pop').forEach((e,i)=>ovT.push(setTimeout(()=>e.classList.add('in'),60+i*170)));
+  });
+  ovT.push(setTimeout(()=>jobDone(gen),700+holdMs()));
+}
+function drawRain(){
+  const box=$('#rainBox');if(!box||!W)return;
+  const h=W.hourly,c=W.current;
+  const startKey=c.time.slice(0,13);
+  let i0=h.time.findIndex(t=>t.slice(0,13)>=startKey);if(i0<0)i0=0;
+  const endDay=W.daily.time[1];
+  let i1=h.time.findIndex(t=>t.slice(0,10)>endDay);if(i1<0)i1=h.time.length;
+  const idx=[];for(let i=i0;i<i1;i++)idx.push(i);
+  const Wd=box.clientWidth||900,Hd=Math.max(130,box.clientHeight||200);
+  const L=46,R=12,T=46,B=26,pw=Wd-L-R,ph=Hd-T-B,n=idx.length||1,cw=pw/n;
+  const mm=idx.map(i=>+(h.precipitation||[])[i]||0);
+  const top=Math.max(1,Math.ceil(Math.max(...mm)));
+  let g='';
+  [0,.5,1].forEach(f=>{const y=T+ph-ph*f;g+=`<line x1="${L}" x2="${Wd-R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.18)" stroke-width="1"/><text x="${L-8}" y="${y+4}" fill="rgba(255,255,255,.7)" font-size="12" text-anchor="end">${(top*f).toFixed(top*f%1?1:0)}</text>`});
+  idx.forEach((i,j)=>{
+    const x=L+j*cw,v=mm[j],bh=v/top*ph;
+    if(v>0)g+=`<rect x="${x+cw*.15}" y="${T+ph-bh}" width="${cw*.7}" height="${bh}" rx="2" fill="#5aa9ff"/>`;
+    const hr=+h.time[i].slice(11,13);
+    if(hr===0&&j>0)g+=`<line x1="${x}" x2="${x}" y1="${T-40}" y2="${T+ph}" stroke="rgba(255,255,255,.45)" stroke-dasharray="4 4"/><text x="${x+6}" y="${T+ph-6}" fill="#fff" font-size="13">明日</text>`;
+    if(hr%3===0){
+      const [,kk]=WC[h.weather_code[i]]||['','cloud'];
+      g+=iconAt(kk,!h.is_day[i],x+cw/2-13,2,26);
+      g+=`<text x="${x+cw/2}" y="${T-6}" fill="#fff" font-size="12" text-anchor="middle">${Math.round(h.temperature_2m[i])}°</text>`;
+      g+=`<text x="${x+cw/2}" y="${Hd-6}" fill="rgba(255,255,255,.75)" font-size="12" text-anchor="middle">${hr}時</text>`;
+    }
+  });
+  if(Math.max(...mm)===0)g+=`<text x="${L+pw/2}" y="${T+ph/2}" fill="rgba(255,255,255,.8)" font-size="18" text-anchor="middle">この先2日間、雨の予報はありません</text>`;
+  box.innerHTML=`<svg width="${Wd}" height="${Hd}" viewBox="0 0 ${Wd} ${Hd}" style="display:block">${g}</svg>`;
 }
 function placeTicker(){
   const t=S.tk||(S.tk={pos:'bottom',size:100,speed:'normal'});
@@ -486,8 +601,13 @@ function placeTicker(){
 }
 function tkRun(){
   const job=tkQ.shift();
-  if(!job||screenOff){tkBusy=false;tkQ.length=0;return}
+  if(!job||screenOff){tkBusy=false;tkQ.length=0;hideAll();return}
   tkBusy=true;const gen=++tkGen;
+  if(job.type==='board'||job.type==='headline'){
+    $('#ticker').classList.remove('on');document.body.classList.remove('tk');
+    (job.type==='board'?runBoard:runHeadline)(job,gen);return;
+  }
+  $('#ov').classList.remove('on');document.body.classList.remove('ovon');
   const bar=$('#ticker'),win=$('#tkWin'),txt=$('#tkTxt');
   $('#tkLab').textContent=job.label;bar.dataset.kind=job.label==='ニュース'?'news':'wx';
   txt.textContent='';
@@ -501,13 +621,7 @@ function tkRun(){
   const W0=win.clientWidth,w=txt.offsetWidth,speed=Math.max(140,W0/9)*sp;
   const a=txt.animate([{transform:`translate(${W0}px,-50%)`},{transform:`translate(${-w}px,-50%)`}],{duration:(W0+w)/speed*1000,easing:'linear',delay:job.keep?150:600});
   tkAnim=a;
-  a.onfinish=()=>{
-    if(gen!==tkGen)return;
-    tkAnim=null;
-    if(tkQ.length&&!screenOff){tkQ[0].keep=true;tkRun();return}
-    bar.classList.remove('on');document.body.classList.remove('tk');
-    setTimeout(()=>{if(gen!==tkGen)return;tkBusy=false;if(tkQ.length)tkRun()},900);
-  };
+  a.onfinish=()=>jobDone(gen);
 }
 setInterval(()=>{if(W&&Date.now()-W.at>30*60000)loadWeather()},5*60000);
 
@@ -587,7 +701,7 @@ const C={sShuf:'shuffle',sClock:'clock',sCap:'caption'};
 function openSet(){
   $('#sYt').value=S.yt;
   $('#sRid').value=S.rid;
-  $('#sWs').value=S.wstyle||'flow';
+  $('#sWs').value=(S.tk||{}).wx||'board';
   $('#sNews').checked=S.news!==false;$('#sNewsE').value=S.newsEvery||10;
   for(const id in F)$('#'+id).value=S[F[id]];
   for(const id in C)$('#'+id).checked=S[C[id]];
@@ -598,7 +712,7 @@ $('#sCancel').onclick=()=>$('#dlg').close();
 $('#sSave').onclick=()=>{
   const oldLoc=S.lat+','+S.lon,oldShuf=S.shuffle,oldYt=S.yt;
   activeList().urls=$('#sYt').value.split(/\s+/).filter(Boolean);syncYt();
-  S.wstyle=$('#sWs').value;
+  S.tk=Object.assign({},S.tk||{},{wx:$('#sWs').value});
   S.news=$('#sNews').checked;S.newsEvery=Math.max(1,Math.min(180,+$('#sNewsE').value||10));armNews();
   const rid=$('#sRid').value.trim().replace(/[^\w-]/g,'');
   if(rid&&rid!==S.rid){S.rid=rid;connectRemote()}
@@ -663,7 +777,8 @@ function rotNext(){if(screenOff)return;const p=pool();if(!p.length)return;const 
 armRot();
 /* ---- 画面オフ／オン ---- */
 function setScreen(off){
-  screenOff=off;$('#black').classList.toggle('on',off);
+  screenOff=off;
+  if(off){stopCur();tkQ.length=0;tkBusy=false;hideAll()}$('#black').classList.toggle('on',off);
   if(off){
     clearTimeout(clipTimer);
     try{if(yt)yt.pauseVideo()}catch(_){}
@@ -687,7 +802,7 @@ function runCmd(m){
   if(c==='next'){if(!screenOff)playNext();return}
   if(c==='weather'){showWeather(true);return}
   if(c==='newsflow'){flowNews(true);return}
-  if(c==='preview'){W?flowWeather(true):flowNews(true);return}
+  if(c==='preview'){if(m.what==='news')flowNews(true);else showWeather(true);return}
   if(c==='play'){
     const e=parseYT(String(m.url||''))[0];if(!e)return;
     if(screenOff)setScreen(false);
@@ -716,7 +831,7 @@ function applyM(){
   if(m.active&&L(m.active))S.active=m.active;activeList();
   if(m.rot)S.rot={on:!!m.rot.on,every:+m.rot.every||60,pick:(!m.rot.pick||m.rot.pick==='all')?'all':arr(m.rot.pick).map(String)};
   if(typeof m.shuffle==='boolean')S.shuffle=m.shuffle;
-  if(m.tk)S.tk={pos:m.tk.pos||'bottom',size:+m.tk.size||100,speed:m.tk.speed||'normal'};
+  if(m.tk)S.tk={pos:m.tk.pos||'bottom',size:+m.tk.size||100,speed:m.tk.speed||'normal',wx:m.tk.wx||'board',nw:m.tk.nw||'headline',hold:+m.tk.hold||10};
   if(m.freq){S.every=+m.freq.wx||S.every;S.news=m.freq.news!==false;S.newsEvery=+m.freq.newsEvery||S.newsEvery}
   S.ng=m.ng?Object.keys(m.ng):[];
   if(m.titles)for(const k in m.titles)TT[k]=m.titles[k];
@@ -767,8 +882,11 @@ const askNews=()=>dbPut('cmd',{c:'newsreq',n:'s'+Date.now().toString(36)+Math.ra
 function flowNews(now){
   if(!NEWS.items.length){newsWant=true;askNews();return}
   newsWant=false;
-  const pick=[];for(let k=0;k<Math.min(5,NEWS.items.length);k++){pick.push({t:NEWS.items[newsPos%NEWS.items.length],cls:''});newsPos++}
-  flowItems(pick,'ニュース',now);
+  const nw=(S.tk||{}).nw||'headline';
+  const cnt=nw==='headline'?Math.min(8,NEWS.items.length):Math.min(5,NEWS.items.length);
+  const pick=[];for(let k=0;k<cnt;k++){pick.push(NEWS.items[newsPos%NEWS.items.length]);newsPos++}
+  if(nw==='headline')enqueue({type:'headline',items:pick},now);
+  else flowItems(pick.map(t=>({t,cls:''})),'ニュース',now);
 }
 function armNews(){clearInterval(newsT);newsT=null;if(S.news!==false)newsT=setInterval(()=>{if(!$('#start').hidden)flowNews()},Math.max(1,S.newsEvery||10)*60000)}
 armNews();
