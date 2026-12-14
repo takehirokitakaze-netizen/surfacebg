@@ -83,6 +83,7 @@ summary{cursor:pointer;color:var(--sub)}
         <small>Surfaceで再生中</small>
         <div id="nowT">（確認中…）</div>
         <div id="nowM"></div>
+        <div id="conn" style="color:var(--sub);font-size:12px;margin-top:4px"></div>
       </div>
     </div>
     <div class="row" style="margin-top:10px"><button class="warn" id="ngNow" hidden>イマイチ（今後流さない）</button></div>
@@ -220,7 +221,6 @@ summary{cursor:pointer;color:var(--sub)}
 {
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
-const NTFY='https://ntfy.sh/';
 let rid='';try{rid=localStorage.getItem('fk-rid')||''}catch(e){}
 $('#rid').value=rid;
 if(!rid)$('#ridBox').open=true;
@@ -229,11 +229,59 @@ const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearT
 const isYT=u=>/youtu\.?be/.test(u)&&(/[?&](v|list)=[\w-]+/.test(u)||/youtu\.be\/[\w-]{11}/.test(u)||/(embed|shorts|live)\/[\w-]{11}/.test(u));
 function logIt(t){const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'　'+t;const l=$('#log');l.prepend(li);while(l.children.length>10)l.lastChild.remove()}
 
+/* ---- Firebase（Surfaceと同じデータを見る） ---- */
+let DBURL='';
+const R=p=>DBURL+'/rooms/'+encodeURIComponent(rid)+(p?'/'+p:'')+'.json';
+async function dbW(method,p,v){const r=await fetch(R(p),{method,body:JSON.stringify(v)});if(!r.ok)throw new Error(r.status);return true}
+const arr=v=>Array.isArray(v)?v.filter(x=>x!=null):(v&&typeof v==='object'?Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null):[]);
+let M={};
+const vOf=u=>{let m=String(u).match(/[?&]v=([\w-]{11})/)||String(u).match(/(?:youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/);return m&&m[1]!=='videoseries'?m[1]:''};
+const keyU=u=>{const v=vOf(u);if(v)return 'V'+v;const m=String(u).match(/[?&]list=([\w-]+)/);return m?'L'+m[1]:String(u)};
+const urlsOf=id=>arr(((M.lists||{})[id]||{}).urls).map(String);
+const cmd=(c,extra)=>dbW('PUT','cmd',{c,...(extra||{}),n:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:{'.sv':'timestamp'}});
+const newId=()=>Math.random().toString(36).slice(2,8);
 async function send(o,label){
   if(!rid){$('#ridBox').open=true;toast('先にリモコンIDを入れてください');return false}
+  if(!DBURL){toast('db.txt が見つかりません（GitHubに置いてください）');return false}
   try{
-    const r=await fetch(NTFY+encodeURIComponent(rid),{method:'POST',body:JSON.stringify({to:'surface',...o})});
-    if(!r.ok)throw new Error(r.status);
+    const c=o.cmd;
+    if(['next','weather','newsflow','screenoff','screenon','newsreq'].includes(c))await cmd(c);
+    else if(c==='status'||c==='getlist'||c==='getng'){render(true)}
+    else if(c==='play'){
+      const k=keyU(o.url);
+      const inAny=Object.keys(M.lists||{}).some(id=>urlsOf(id).some(u=>keyU(u)===k));
+      if(!inAny&&M.active)await dbW('PUT','lists/'+M.active+'/urls',urlsOf(M.active).concat(o.url));
+      await cmd('play',{url:o.url});
+    }
+    else if(c==='setlist')await dbW('PUT','lists/'+o.id+'/urls',o.urls);
+    else if(c==='add'){const cur=urlsOf(o.id);if(!cur.some(u=>keyU(u)===keyU(o.url)))await dbW('PUT','lists/'+o.id+'/urls',cur.concat(o.url))}
+    else if(c==='newlist'){const max=Math.max(0,...Object.values(M.lists||{}).map(l=>+l.o||0));await dbW('PUT','lists/'+newId(),{name:o.name,o:max+1})}
+    else if(c==='renamelist')await dbW('PUT','lists/'+o.id+'/name',o.name);
+    else if(c==='dellist'){
+      const upd={['lists/'+o.id]:null};
+      if(M.active===o.id){const other=ST.lists.find(l=>l.id!==o.id);if(other)upd.active=other.id}
+      if(M.rot&&M.rot.pick&&M.rot.pick!=='all')upd['rot/pick']=arr(M.rot.pick).filter(x=>x!==o.id);
+      await dbW('PATCH','',upd);
+    }
+    else if(c==='uselist')await dbW('PATCH','',{active:o.id,'rot/on':false});
+    else if(c==='rotate'){
+      const upd={rot:{on:true,every:o.every,pick:o.pick}};
+      const ids=(o.pick==='all'?ST.lists.map(l=>l.id):o.pick).filter(id=>urlsOf(id).length);
+      if(ids.length&&!ids.includes(M.active))upd.active=ids[0];
+      await dbW('PATCH','',upd);
+    }
+    else if(c==='shuffle')await dbW('PUT','shuffle',!!o.on);
+    else if(c==='tkset'){
+      await dbW('PATCH','',{tk:{pos:o.pos,size:o.size,speed:o.speed},freq:{wx:o.wxEvery,news:o.news,newsEvery:o.newsEvery}});
+      if(o.preview)await cmd('preview');
+    }
+    else if(c==='ng'){
+      const upd={['ng/'+o.id]:o.title||''};
+      for(const id of Object.keys(M.lists||{})){const u=urlsOf(id),f=u.filter(x=>vOf(x)!==o.id);if(f.length!==u.length)upd['lists/'+id+'/urls']=f}
+      await dbW('PATCH','',upd);
+      if(M.status&&M.status.id===o.id)await cmd('next');
+    }
+    else if(c==='unng')await dbW('DELETE','ng/'+o.id);
     if(label){toast('送りました');logIt(label)}
     return true;
   }catch(e){toast('送れませんでした（ネット接続を確認）');return false}
@@ -279,7 +327,7 @@ function fillMode(){
 }
 function renderList(){
   const l=LL(editId),ul=$('#list');ul.textContent='';
-  $('#lname').value=l?l.name:'';
+  if(document.activeElement!==$('#lname'))$('#lname').value=l?l.name:'';
   const empty=t=>{const li=document.createElement('li');li.className='empty';li.textContent=t;ul.append(li)};
   if(!l){empty('リストがありません');return}
   if(l.big){empty(`このリストは${l.big}件あり、一度に送れる量を超えたため表示できません。Surfaceで流すときに使うリストを切り替えると表示されます。`);return}
@@ -357,7 +405,7 @@ function showNews(i){
 ['fqWx','fqNews','fqNewsOn'].forEach(id=>$('#'+id).addEventListener('change',()=>{tkTouched=true}));
 $('#newsReq').onclick=async()=>{
   if(!rid)return toast('先にリモコンIDを入れてください');
-  try{await fetch(NTFY+encodeURIComponent(rid),{method:'POST',body:JSON.stringify({to:'helper',cmd:'newsreq'})});toast('Surfaceの常駐プログラムに頼みました');logIt('ニュースを取り寄せ直す');$('#newsSt').textContent='取り寄せ中…（30秒ほど待っても変わらなければ、常駐プログラムに届いていません）'}catch(e){toast('送れませんでした')}
+  try{await cmd('newsreq');toast('Surfaceの常駐プログラムに頼みました');logIt('ニュースを取り寄せ直す');$('#newsSt').textContent='取り寄せ中…（30秒ほど待っても変わらなければ、常駐プログラムに届いていません）'}catch(e){toast('送れませんでした')}
 };
 function fillTk(t){
   if(!t||tkTouched)return;
@@ -446,44 +494,57 @@ function showNow(m){
   $('#nowBox').classList.toggle('off',m.screen==='off');
   $('#nowM').textContent='リスト：'+(m.list||'—')+(m.rot?'　／　'+m.rot+'分ごとに自動切り替え中':'');
 }
-let es=null;
+let es=null,lastSig='';
+function setAt(path,val){
+  const ks=path.split('/').filter(Boolean);
+  if(!ks.length){M=(val&&typeof val==='object')?val:{};return}
+  let o=M;for(let i=0;i<ks.length-1;i++){if(typeof o[ks[i]]!=='object'||o[ks[i]]===null)o[ks[i]]={};o=o[ks[i]]}
+  if(val===null)delete o[ks[ks.length-1]];else o[ks[ks.length-1]]=val;
+}
+function render(force){
+  const T=M.titles||{};
+  const lists=Object.entries(M.lists||{}).filter(([,l])=>l&&typeof l==='object').map(([id,l])=>{
+    const items=arr(l.urls).map(String).map(u=>{const v=vOf(u);return{u,v,t:v?(T[v]||''):(/[?&]list=/.test(u)?'（再生リスト）':'')}});
+    return{id,name:String(l.name||'リスト'),o:+l.o||0,n:items.length,big:0,items};
+  }).sort((a,b)=>a.o-b.o);
+  const rot=M.rot||{on:false,every:60,pick:'all'};
+  ST={lists,active:String(M.active||''),rot:{on:!!rot.on,every:+rot.every||60,pick:(!rot.pick||rot.pick==='all')?'all':arr(rot.pick).map(String)},shuffle:M.shuffle!==false};
+  const st=M.status||{};
+  if(st.id!==undefined){showNow(st);cur=String(st.id||'')}
+  const sig=JSON.stringify([M.lists,M.active,M.rot,M.shuffle,M.titles?Object.keys(M.titles).length:0]);
+  if(force||sig!==lastSig){
+    lastSig=sig;
+    if(pendingNew){const n=lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
+    fillShuf();renderAll();
+  }else renderList();
+  if(M.freq)fillFreq(M.freq);if(M.tk)fillTk(M.tk);rememberUi(M.tk,M.freq);
+  const nw=M.news||{};showNews({n:arr(nw.items).length,at:+nw.at||0});
+  const ngIds=Object.keys(M.ng||{});
+  renderNg({total:ngIds.length,items:ngIds.slice(-40).reverse().map(v=>({v,t:(M.ng[v]||T[v]||'')}))});
+  const age=st.at?Math.round((Date.now()-st.at)/60000):null;
+  $('#conn').textContent=age===null?'Surfaceの状態はまだ届いていません':'Surfaceの最終更新：'+(age<1?'1分以内':age+'分前');
+}
 function listen(){
   if(es)es.close();
-  if(!rid)return;
-  es=new EventSource(NTFY+encodeURIComponent(rid)+'/sse');
-  es.onmessage=ev=>{
-    try{
-      const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;
-      const m=JSON.parse(d.message);if(m.to!=='remote')return;
-      if(m.type==='news')showNews(m.info);
-      if(m.type==='ng')renderNg(m);
-      if(m.type==='now'){showNow(m);if(m.id&&m.id!==cur){cur=String(m.id);renderList()}}
-      if(m.type==='cfg'){
-        const old=new Map(ST.lists.map(l=>[l.id,l]));
-        ST={lists:(m.lists||[]).map(l=>{const id=String(l.id),o=old.get(id);return{id,name:String(l.name),n:+l.n||0,big:0,items:o?o.items:[]}}),
-            active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'},shuffle:m.shuffle!==false};
-        cur=String(m.cur||cur);
-        if(pendingNew){const n=ST.lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
-        fillShuf();renderAll();fillFreq(m.freq);fillTk(m.tk);showNews(m.newsInfo);rememberUi(m.tk,m.freq);
-      }
-      if(m.type==='list1'){
-        const id=String(m.id||'');
-        const its=(m.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}));
-        if(+m.part===0)partBuf[id]=[];
-        partBuf[id]=(partBuf[id]||[]).concat(its);
-        if(+m.part>=(+m.parts||1)-1){const l=LL(id);if(l){l.items=partBuf[id];l.n=l.items.length;fillSelects();if(id===editId)renderList()}delete partBuf[id]}
-      }
-    }catch(_){}
-  };
+  if(!rid||!DBURL)return;
+  es=new EventSource(R(''));
+  const on=ev=>{try{const d=JSON.parse(ev.data);
+    if(ev.type==='put')setAt(d.path,d.data);else for(const k in (d.data||{}))setAt(d.path.replace(/\/$/,'')+'/'+k,d.data[k]);
+    render(false)}catch(_){}};
+  es.addEventListener('put',on);es.addEventListener('patch',on);
+  es.onerror=()=>{$('#conn').textContent='データベースにつながっていません（再接続中…）'};
 }
 $('#rid').addEventListener('change',()=>{
   rid=$('#rid').value.trim().replace(/[^\w-]/g,'');$('#rid').value=rid;
   try{localStorage.setItem('fk-rid',rid)}catch(e){}
   listen();if(rid){toast('リモコンIDを保存しました');setTimeout(hello,600)}
 });
-function hello(){send({cmd:'status'});setTimeout(()=>send({cmd:'getlist'}),400);setTimeout(()=>send({cmd:'getng'}),800)}
-listen();
-if(rid)setTimeout(hello,800);
+function hello(){}
+fetch('db.txt',{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
+  DBURL=(t||'').trim().replace(/\/+$/,'');
+  if(!/^https?:\/\/[\w.:-]+$/.test(DBURL)){DBURL='';$('#conn').textContent='db.txt が見つかりません（GitHubに置いてください）';return}
+  listen();
+}).catch(()=>{$('#conn').textContent='db.txt を読めませんでした'});
 }
 </script>
 </body>

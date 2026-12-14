@@ -597,49 +597,33 @@ $('#sSave').onclick=()=>{
   save();applyView();schedule();
   if(oldShuf!==S.shuffle){makeOrder()}
   if(oldLoc!==S.lat+','+S.lon)W=null;
+  pushAll();
   $('#dlg').close();showWeather();
 };
 $('#sFolder').onclick=async()=>{$('#dlg').close();if(window.showDirectoryPicker){try{const h=await showDirectoryPicker({id:'fukei',mode:'read'});await putH(h);files=await scan(h);if(files.length){toFile();$('#ytWrap').classList.remove('on');makeOrder();playNext()}}catch(e){}}else $('#fb').click()};
-/* ---- PCからのリモコン（ntfy.sh 経由） ---- */
-const NTFY='https://ntfy.sh/';
+/* ---- Surfaceとリモコンで同じデータを見る（Firebase Realtime Database） ---- */
 if(!S.rid){S.rid='fk'+Array.from(crypto.getRandomValues(new Uint8Array(14)),b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');save()}
-function remoteSend(o){try{fetch(NTFY+S.rid,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}catch(e){}}
+let DBURL='';
+const R=p=>DBURL+'/rooms/'+encodeURIComponent(S.rid)+(p?'/'+p:'')+'.json';
+function dbW(method,p,v){if(!DBURL)return Promise.resolve(false);return fetch(R(p),{method,body:JSON.stringify(v)}).then(r=>r.ok).catch(()=>false)}
+const dbPut=(p,v)=>dbW('PUT',p,v),dbPatch=(p,v)=>dbW('PATCH',p,v);
+const arr=v=>Array.isArray(v)?v.filter(x=>x!=null):(v&&typeof v==='object'?Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]).filter(x=>x!=null):[]);
+const listsObj=()=>Object.fromEntries(S.lists.map((l,i)=>[l.id,{name:l.name,o:i,urls:l.urls}]));
+function pushAll(){return dbPatch('',{lists:listsObj(),active:S.active,rot:S.rot,shuffle:!!S.shuffle,tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10}})}
+
 let TT={};try{TT=JSON.parse(localStorage.getItem('fk-titles')||'{}')}catch(e){}
 function rememberTitle(id,t){
-  if(!id||!t)return;TT[id]=t;
+  if(!id||!t||TT[id]===t)return;TT[id]=t;
   const k=Object.keys(TT);if(k.length>300)delete TT[k[0]];
   try{localStorage.setItem('fk-titles',JSON.stringify(TT))}catch(e){}
+  dbPut('titles/'+id,String(t).slice(0,80));
 }
 function curVid(){try{if(mode==='yt'&&yt)return (yt.getVideoData()||{}).video_id||''}catch(_){}return ''}
 function sendStatus(){
   let title='';
   if(mode==='yt'&&yt){try{title=(yt.getVideoData()||{}).title||''}catch(_){}}
   else title=$('#start').hidden?'（動画フォルダを再生中）':'（開始画面のまま）';
-  remoteSend({to:'remote',type:'now',title,id:curVid(),list:activeList().name,screen:screenOff?'off':'on',rot:S.rot.on?S.rot.every:0});
-}
-const bytes=o=>new TextEncoder().encode(JSON.stringify(o)).length;
-function sendNg(){
-  const ids=(S.ng||[]).slice(-40).reverse();
-  let items=ids.map(v=>({v,t:(TT[v]||'').slice(0,30)}));
-  while(items.length&&bytes({items})>3400)items.pop();
-  remoteSend({to:'remote',type:'ng',items,total:(S.ng||[]).length});
-}
-/* 状態は「設定」と「リストの中身」に分けて送る（1通4KBまでの制限があるため） */
-function sendState(){
-  remoteSend({to:'remote',type:'cfg',tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10},newsInfo:newsInfo(),
-    active:S.active,rot:S.rot,shuffle:!!S.shuffle,cur:curVid(),screen:screenOff?'off':'on',
-    lists:S.lists.map(l=>({id:l.id,name:l.name,n:l.urls.length}))});
-  S.lists.forEach((l,i)=>setTimeout(()=>sendListItems(l),200*(i+1)));
-}
-function sendListItems(l){
-  const items=l.urls.map(u=>{const e=parseYT(u)[0];let t='';if(e&&e.v)t=TT[e.v]||'';else if(e&&e.list)t='（再生リスト）';return{u,t:t.slice(0,30),v:e&&e.v||''}});
-  const parts=[];let cur=[];
-  for(const it of items){
-    if(cur.length&&bytes({to:'remote',type:'list1',id:l.id,part:99,parts:99,items:cur.concat(it)})>3400){parts.push(cur);cur=[]}
-    cur.push(it);
-  }
-  parts.push(cur);
-  parts.forEach((p,i)=>setTimeout(()=>remoteSend({to:'remote',type:'list1',id:l.id,part:i,parts:parts.length,items:p}),i*150));
+  dbPut('status',{title,id:curVid(),list:activeList().name,screen:screenOff?'off':'on',rot:S.rot.on?S.rot.every:0,at:{'.sv':'timestamp'}});
 }
 const keyOf=u=>{const e=parseYT(u)[0];return e?ek(e):''};
 function reloadQueue(keepCurrent){
@@ -651,9 +635,10 @@ function reloadQueue(keepCurrent){
   if(at>=0){ytQ.unshift(ytQ.splice(at,1)[0]);ytI=0}else ytI=-1;
   if(!keepCurrent){if(ytQ.length)ytNext();else{try{yt.stopVideo()}catch(_){}}}
 }
-function useList(id){
+function useList(id,fromDb){
   if(!L(id))return;
   S.active=id;reloadQueue(false);
+  if(!fromDb)dbPut('active',id);
   const c=$('#cap');c.textContent='リスト：'+activeList().name;c.classList.add('on');
   clearTimeout(capTimer);capTimer=setTimeout(()=>c.classList.remove('on'),6000);
   if(!$('#start').hidden&&S.yt&&!screenOff)startYT();
@@ -683,138 +668,99 @@ function setScreen(off){
   }
   sendStatus();
 }
-/* ---- 受信 ---- */
-function onRemote(m){
-  if(!m||m.to!=='surface')return;
-  const c=m.cmd;
+/* ---- リモコンからの一回きりの指示 ---- */
+function runCmd(m){
+  const c=m.c;
   if(c==='screenoff'){setScreen(true);return}
   if(c==='screenon'){setScreen(false);return}
   if(c==='next'){if(!screenOff)playNext();return}
   if(c==='weather'){showWeather();return}
-  if(c==='status'){sendStatus();return}
-  if(c==='news'){
-    const it=(Array.isArray(m.items)?m.items:[]).map(x=>String(x).trim().slice(0,60)).filter(Boolean).slice(0,20);
-    if(it.length){NEWS={items:it,at:Date.now()};newsPos=0;try{localStorage.setItem('fk-news',JSON.stringify(NEWS))}catch(_){}}
-    remoteSend({to:'remote',type:'news',info:newsInfo()});
-    if(m.flow||newsWant)flowNews();
-    return;
-  }
   if(c==='newsflow'){flowNews();return}
-  if(c==='tkset'){
-    const t=S.tk||{};
-    if(['bottom','top','middle','random'].includes(m.pos))t.pos=m.pos;
-    if(m.size)t.size=Math.max(50,Math.min(200,+m.size||100));
-    if(['slow','normal','fast'].includes(m.speed))t.speed=m.speed;
-    if(m.wxEvery)S.every=Math.max(1,Math.min(180,+m.wxEvery||5));
-    if(m.newsEvery)S.newsEvery=Math.max(1,Math.min(180,+m.newsEvery||10));
-    if(typeof m.news==='boolean')S.news=m.news;
-    S.tk=t;save();schedule();armNews();sendState();
-    if(m.preview&&!tkBusy){W?flowWeather():flowNews()}
-    return;
-  }
-  if(c==='getlist'){sendState();return}
-  if(c==='setlist'){
-    const l=L(m.id)||activeList();
-    l.urls=(Array.isArray(m.urls)?m.urls.map(String):[]).filter(u=>parseYT(u).length);
-    if(l.id===S.active)reloadQueue(true);else save();
-    sendState();return;
-  }
-  if(c==='newlist'){const n=String(m.name||'').trim().slice(0,20)||('リスト'+(S.lists.length+1));S.lists.push({id:newId(),name:n,urls:[]});save();sendState();return}
-  if(c==='renamelist'){const l=L(m.id);if(l){l.name=String(m.name||'').trim().slice(0,20)||l.name;save()}sendState();sendStatus();return}
-  if(c==='dellist'){
-    if(S.lists.length>1&&L(m.id)){
-      const wasActive=m.id===S.active;
-      S.lists=S.lists.filter(x=>x.id!==m.id);
-      if(Array.isArray(S.rot.pick))S.rot.pick=S.rot.pick.filter(x=>x!==m.id);
-      if(wasActive)useList(S.lists[0].id);else save();
-    }
-    sendState();return;
-  }
-  if(c==='uselist'){S.rot.on=false;save();armRot();useList(m.id);sendState();return}
-  if(c==='rotate'){
-    S.rot={on:true,every:Math.max(1,Math.min(1440,+m.every||60)),pick:m.pick==='all'?'all':(Array.isArray(m.pick)?m.pick.filter(id=>L(id)):'all')};
-    save();armRot();
-    const p=pool();if(p.length&&!p.includes(S.active))useList(p[0]);
-    sendState();sendStatus();return;
-  }
-  if(c==='ng'){
-    const id=String(m.id||'');if(!/^[\w-]{11}$/.test(id))return;
-    S.ng=S.ng||[];if(!S.ng.includes(id)){S.ng.push(id);if(S.ng.length>500)S.ng.shift()}
-    if(m.title)rememberTitle(id,String(m.title));
-    /* 動画を直接登録していた場合は、リストからも外す */
-    let changed=false;
-    S.lists.forEach(l=>{const before=l.urls.length;l.urls=l.urls.filter(u=>{const e=parseYT(u)[0];return !(e&&e.v===id)});if(l.urls.length!==before)changed=true});
-    if(changed){ytQ=ytQ.filter(e=>e.v!==id||e===ytQ[ytI]);syncYt()}
-    save();
-    if(curVid()===id&&!screenOff)playNext();
-    sendState();sendNg();return;
-  }
-  if(c==='unng'){S.ng=(S.ng||[]).filter(x=>x!==String(m.id||''));save();sendNg();return}
-  if(c==='getng'){sendNg();return}
-  if(c==='shuffle'){
-    S.shuffle=!!m.on;save();
-    if(mode==='yt'&&yt){
-      const ck=ytQ[ytI]?ek(ytQ[ytI]):'';
-      ytQ=parseYT(S.yt);if(S.shuffle)shuffleArr(ytQ);
-      const at=ck?ytQ.findIndex(x=>ek(x)===ck):-1;
-      if(at>=0){ytQ.unshift(ytQ.splice(at,1)[0]);ytI=0}else ytI=-1;
-      try{yt.setShuffle(S.shuffle)}catch(_){}
-    }
-    sendState();return;
-  }
-  if(c==='rotoff'){S.rot.on=false;save();armRot();sendState();sendStatus();return}
-
-  const u=String(m.url||'').trim(),e=parseYT(u)[0];
-  if(!e)return;
-  if(c==='add'){
-    const l=L(m.id)||activeList();
-    if(!l.urls.some(x=>keyOf(x)===ek(e))){l.urls.push(u);if(l.id===S.active){syncYt();if(mode==='yt')ytQ.push(e)}save()}
-    sendState();return;
-  }
+  if(c==='preview'){if(!tkBusy){W?flowWeather():flowNews()}return}
   if(c==='play'){
-    if(!S.lists.some(l=>l.urls.some(x=>keyOf(x)===ek(e)))){activeList().urls.push(u);syncYt();save()}
+    const e=parseYT(String(m.url||''))[0];if(!e)return;
     if(screenOff)setScreen(false);
     if(mode==='yt'&&yt){
       const k=ek(e),at=ytQ.findIndex(x=>ek(x)===k);
       if(at>=0){ytQ.splice(at,1);if(at<=ytI)ytI--}
       ytQ.splice(ytI+1,0,e);ytNext();
     }else{ytFirst=e;startYT()}
-    setTimeout(sendState,1500);
   }
 }
-let es=null;const seenIds=new Set();
+/* ---- データの変化を受け取って反映する ---- */
+let M={},first=true,lastCmd='',prevSig=null;
+function setAt(path,val){
+  const ks=path.split('/').filter(Boolean);
+  if(!ks.length){M=(val&&typeof val==='object')?val:{};return}
+  let o=M;for(let i=0;i<ks.length-1;i++){if(typeof o[ks[i]]!=='object'||o[ks[i]]===null)o[ks[i]]={};o=o[ks[i]]}
+  if(val===null)delete o[ks[ks.length-1]];else o[ks[ks.length-1]]=val;
+}
+function applyM(){
+  const m=M||{};
+  if(first&&!m.lists){first=false;lastCmd=(m.cmd&&m.cmd.n)||'';pushAll();return}  /* 初回：このSurfaceのリストをネットに載せる */
+  if(m.lists){
+    const ls=Object.entries(m.lists).filter(([,l])=>l&&typeof l==='object').map(([id,l])=>({id,name:String(l.name||'リスト'),o:+l.o||0,urls:arr(l.urls).map(String)})).sort((a,b)=>a.o-b.o);
+    if(ls.length)S.lists=ls.map(({id,name,urls})=>({id,name,urls}));
+  }
+  if(m.active&&L(m.active))S.active=m.active;activeList();
+  if(m.rot)S.rot={on:!!m.rot.on,every:+m.rot.every||60,pick:(!m.rot.pick||m.rot.pick==='all')?'all':arr(m.rot.pick).map(String)};
+  if(typeof m.shuffle==='boolean')S.shuffle=m.shuffle;
+  if(m.tk)S.tk={pos:m.tk.pos||'bottom',size:+m.tk.size||100,speed:m.tk.speed||'normal'};
+  if(m.freq){S.every=+m.freq.wx||S.every;S.news=m.freq.news!==false;S.newsEvery=+m.freq.newsEvery||S.newsEvery}
+  S.ng=m.ng?Object.keys(m.ng):[];
+  if(m.titles)for(const k in m.titles)TT[k]=m.titles[k];
+  if(m.news&&m.news.items){
+    const it=arr(m.news.items).map(x=>String(x).trim().slice(0,60)).filter(Boolean).slice(0,20);
+    if(it.length&&(+m.news.at||0)!==NEWS.at){NEWS={items:it,at:+m.news.at||Date.now()};newsPos=0;try{localStorage.setItem('fk-news',JSON.stringify(NEWS))}catch(_){} if(newsWant)flowNews()}
+  }
+  syncYt();save();
+  const sig={active:S.active,urls:S.yt,rot:JSON.stringify(S.rot),shuf:S.shuffle,freq:[S.every,S.news,S.newsEvery].join(),ng:S.ng.join()};
+  if(prevSig){
+    if(sig.active!==prevSig.active)useList(S.active,true);
+    else if(sig.urls!==prevSig.urls)reloadQueue(true);
+    if(sig.shuf!==prevSig.shuf&&mode==='yt'&&yt){reloadQueue(true);try{yt.setShuffle(S.shuffle)}catch(_){}}
+    if(sig.rot!==prevSig.rot){armRot();sendStatus()}
+    if(sig.freq!==prevSig.freq){schedule();armNews()}
+    if(sig.ng!==prevSig.ng){const v=curVid();if(v&&S.ng.includes(v)&&!screenOff)playNext()}
+  }else{armRot();schedule();armNews()}
+  prevSig=sig;
+  const c=m.cmd;
+  if(c&&c.n&&c.n!==lastCmd){lastCmd=c.n;if(!first)runCmd(c)}
+  first=false;
+}
+let es=null;
 function connectRemote(){
+  if(!DBURL)return;
   try{
     if(es)es.close();
-    const t0=Math.floor(Date.now()/1000)-2;
-    es=new EventSource(NTFY+encodeURIComponent(S.rid)+'/sse?since=40m');
-    es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event&&d.event!=='message')return;
-      if(d.id){if(seenIds.has(d.id))return;seenIds.add(d.id);if(seenIds.size>300)seenIds.delete(seenIds.values().next().value)}
-      const m=JSON.parse(d.message);
-      /* 接続前に送られていた分は、ニュースだけ受け取る（昔の操作をやり直さないため） */
-      if(d.time&&d.time<t0&&!(m&&m.cmd==='news'))return;
-      onRemote(m)}catch(_){}};
+    first=true;prevSig=null;
+    es=new EventSource(R(''));
+    const on=ev=>{try{const d=JSON.parse(ev.data);
+      if(ev.type==='put')setAt(d.path,d.data);
+      else for(const k in (d.data||{}))setAt(d.path.replace(/\/$/,'')+'/'+k,d.data[k]);
+      applyM()}catch(_){}};
+    es.addEventListener('put',on);es.addEventListener('patch',on);
   }catch(e){}
 }
-connectRemote();
+fetch('db.txt',{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
+  DBURL=(t||'').trim().replace(/\/+$/,'');
+  if(/^https?:\/\/[\w.:-]+$/.test(DBURL))connectRemote();
+  else{DBURL='';console.log('db.txt がないため、リモコンは使えません')}
+}).catch(()=>{});
 
-/* ---- ニュースの見出し（常駐プログラムが取ってきて送ってくる） ---- */
+/* ---- ニュースの見出し（常駐プログラムが取ってきてネットに置く） ---- */
 let NEWS={items:[],at:0},newsPos=0,newsT=null;
 try{const n=JSON.parse(localStorage.getItem('fk-news')||'null');if(n&&Array.isArray(n.items))NEWS=n}catch(_){}
 let newsWant=false;
-function newsInfo(){try{return{n:NEWS.items.length,at:NEWS.at}}catch(_){return{n:0,at:0}}}
+const askNews=()=>dbPut('cmd',{c:'newsreq',n:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:{'.sv':'timestamp'}});
 function flowNews(){
-  if(!NEWS.items.length){newsWant=true;remoteSend({to:'helper',cmd:'newsreq'});return}
+  if(!NEWS.items.length){newsWant=true;askNews();return}
   newsWant=false;
   const pick=[];for(let k=0;k<Math.min(5,NEWS.items.length);k++){pick.push({t:NEWS.items[newsPos%NEWS.items.length],cls:''});newsPos++}
   flowItems(pick,'ニュース');
-  if(Date.now()-NEWS.at>40*60000)remoteSend({to:'helper',cmd:'newsreq'});
 }
 function armNews(){clearInterval(newsT);newsT=null;if(S.news!==false)newsT=setInterval(()=>{if(!$('#start').hidden)flowNews()},Math.max(1,S.newsEvery||10)*60000)}
 armNews();
-setTimeout(()=>remoteSend({to:'helper',cmd:'newsreq'}),3000);
-/* 常駐プログラムは60秒に1回しか応じないので、届いていなければ少し後にもう一度頼む */
-setTimeout(()=>{if(!NEWS.items.length||Date.now()-NEWS.at>40*60000)remoteSend({to:'helper',cmd:'newsreq'})},75000);
 
 /* ---- 起動時の自動開始 ---- */
 if(parseYT(S.yt).length){
