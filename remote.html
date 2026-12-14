@@ -120,6 +120,9 @@ summary{cursor:pointer;color:var(--sub)}
       <label><input type="radio" name="nw" value="headline" checked>ヘッドライン（1行ずつ出る）</label>
       <label><input type="radio" name="nw" value="flow">下の帯で流す</label>
     </div>
+    <span class="lab" style="margin-top:12px">ニュースの分野（Yahoo!ニュース）</span>
+    <div class="chips" id="catBox"></div>
+    <div class="row" style="margin-top:8px"><button class="mini" id="catSave">この分野で取り直す</button></div>
     <div class="row">
       <span style="flex:none">大きく出したあと</span><input id="hold" type="number" min="3" max="120" style="flex:0 1 100px"><span style="flex:none">秒表示して消す</span>
     </div>
@@ -405,6 +408,10 @@ $('#bulkSend').onclick=()=>{
 
 /* ---- テロップ ---- */
 let tkTouched=false;const partBuf={};
+const CATS=['主要','国内','国際','経済','エンタメ','スポーツ','IT','科学','地域'];
+let catTouched=false;
+(function(){const box=$('#catBox');CATS.forEach(c=>{const l=document.createElement('label');const cb=document.createElement('input');cb.type='checkbox';cb.value=c;cb.addEventListener('change',()=>{catTouched=true});l.append(cb,document.createTextNode(c));box.append(l)})})();
+function fillCats(list){if(catTouched)return;const on=new Set(list&&list.length?list:['主要']);$$('#catBox input').forEach(cb=>{cb.checked=on.has(cb.value)})}
 /* テロップの設定はこのPCにも覚えておく（Surfaceからの返事が来る前でも、前回の値を表示するため） */
 function rememberUi(tk,freq){try{const u=JSON.parse(localStorage.getItem('fk-ui')||'{}');if(tk)u.tk=tk;if(freq)u.freq=freq;localStorage.setItem('fk-ui',JSON.stringify(u))}catch(e){}}
 $('#tkSize').addEventListener('input',()=>{$('#tkSizeV').textContent=$('#tkSize').value+'%';tkTouched=true});
@@ -420,6 +427,13 @@ function showNews(i){
   el.textContent=`${i.n}件 受信済み（${min<1?'1分以内':min+'分前'}に受信）`;
 }
 ['fqWx','fqNews','fqNewsOn'].forEach(id=>{$('#'+id).addEventListener('change',()=>{tkTouched=true});$('#'+id).addEventListener('input',()=>{tkTouched=true})});
+$('#catSave').onclick=async()=>{
+  const list=$$('#catBox input:checked').map(x=>x.value);
+  if(!list.length)return toast('分野を1つ以上選んでください');
+  if(!rid||!DBURL)return toast('先にリモコンIDとdb.txtを確認してください');
+  try{await dbW('PUT','newsCats',list);await cmd('newsreq');catTouched=false;toast('分野を保存しました。数十秒で新しいニュースに入れ替わります');logIt('ニュースの分野：'+list.join('・'))}
+  catch(e){toast('送れませんでした（ネット接続を確認）')}
+};
 $('#newsReq').onclick=async()=>{
   if(!rid)return toast('先にリモコンIDを入れてください');
   try{await cmd('newsreq');toast('Surfaceの常駐プログラムに頼みました');logIt('ニュースを取り寄せ直す');$('#newsSt').textContent='取り寄せ中…（30秒ほど待っても変わらなければ、常駐プログラムに届いていません）'}catch(e){toast('送れませんでした')}
@@ -572,6 +586,7 @@ function render(force){
     fillShuf();renderAll();
   }else renderList();
   if(M.freq)fillFreq(M.freq);if(M.tk)fillTk(M.tk);rememberUi(M.tk,M.freq);
+  fillCats(arr(M.newsCats).map(String));
   const nw=M.news||{};showNews({n:arr(nw.items).length,at:+nw.at||0});
   const ngIds=Object.keys(M.ng||{});
   renderNg({total:ngIds.length,items:ngIds.slice(-40).reverse().map(v=>({v,t:(M.ng[v]||T[v]||'')}))});
