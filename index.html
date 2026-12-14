@@ -103,6 +103,8 @@ body.tk.tkb #weather{bottom:calc(clamp(56px,8vh,78px) * var(--k,1) + 20px)}
 <style>
 .ov{position:fixed;inset:0;z-index:40;visibility:hidden;opacity:0;transition:opacity .45s,visibility 0s .45s;background:transparent;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);padding:clamp(18px,4vh,48px) clamp(18px,4vw,64px);overflow:hidden;pointer-events:none}
 .ov.on{visibility:visible;opacity:1;transition:opacity .45s}
+.hl-view{height:100%;overflow:hidden}
+.hl-wrap{position:relative;transition:transform .45s ease;will-change:transform;padding-bottom:4px}
 .hl-head{display:flex;align-items:baseline;gap:16px;margin-bottom:clamp(12px,2.6vh,30px)}
 .hl-tag{background:#e9eef5;color:#10151c;text-shadow:none;font-weight:500;padding:4px 18px;font-size:calc(clamp(18px,2.2vw,28px) * var(--k,1))}
 .hl-time{color:#fff;background:rgba(6,10,16,.55);padding:4px 12px;border-radius:8px;font-size:clamp(14px,1.6vw,20px)}
@@ -520,10 +522,32 @@ function runHeadline(job,gen){
   const head=mk('div','hl-head');head.append(mk('span','hl-tag','ニュース'),mk('span','hl-time',fmtNow()));
   const ol=mk('ol','hl');
   job.items.forEach((t,i)=>{const li=mk('li');li.append(mk('b','',String(i+1)),mk('span','',t));ol.append(li)});
-  ov.append(head,ol);ov.classList.add('on');document.body.classList.add('ovon');
+  const view=mk('div','hl-view'),wrap=mk('div','hl-wrap');
+  wrap.append(head,ol);view.append(wrap);ov.append(view);
+  ov.classList.add('on');document.body.classList.add('ovon');
   const lis=[...ol.children];
-  lis.forEach((li,i)=>ovT.push(setTimeout(()=>li.classList.add('in'),450+i*420)));
-  ovT.push(setTimeout(()=>jobDone(gen),450+lis.length*420+holdMs()));
+  /* 出てきた行が画面の下からはみ出したら、全体を少し上に送って見えるようにする */
+  lis.forEach((li,i)=>ovT.push(setTimeout(()=>{
+    li.classList.add('in');
+    const over=li.offsetTop+li.offsetHeight-view.clientHeight+8;
+    if(over>0)wrap.style.transform=`translateY(${-over}px)`;
+  },450+i*420)));
+  /* 全部出たあと：はみ出している分を、表示秒数の間ゆっくり上下に往復して見せる */
+  ovT.push(setTimeout(()=>{
+    const hold=holdMs(),over=wrap.scrollHeight-view.clientHeight+8;
+    if(over>8&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      wrap.style.transition='none';wrap.style.transform=`translateY(${-over}px)`;
+      const leg=Math.max(3500,over/45*1000),legs=Math.max(1,Math.floor(hold/leg));
+      const frames=[];
+      for(let k=0;k<legs;k++){
+        const from=k%2===0?-over:0,to=k%2===0?0:-over,a=k/legs,b=(k+1)/legs,p=(b-a)*.18;
+        frames.push({offset:a,transform:`translateY(${from}px)`},{offset:a+p,transform:`translateY(${from}px)`,easing:'ease-in-out'});
+        if(k===legs-1)frames.push({offset:1,transform:`translateY(${to}px)`});
+      }
+      wrap.animate(frames,{duration:hold,fill:'forwards'});
+    }
+    ovT.push(setTimeout(()=>jobDone(gen),hold));
+  },450+lis.length*420));
 }
 /* ---- 天気：今日（左上）・明日（右上）・雨の予想グラフ（下） ---- */
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -836,7 +860,7 @@ function applyM(){
   S.ng=m.ng?Object.keys(m.ng):[];
   if(m.titles)for(const k in m.titles)TT[k]=m.titles[k];
   if(m.news&&m.news.items){
-    const it=arr(m.news.items).map(x=>String(x).trim().slice(0,60)).filter(Boolean).slice(0,20);
+    const it=arr(m.news.items).map(x=>String(x).trim().slice(0,70)).filter(Boolean).slice(0,80);
     if(it.length&&(+m.news.at||0)!==NEWS.at){NEWS={items:it,at:+m.news.at||Date.now()};newsPos=0;try{localStorage.setItem('fk-news',JSON.stringify(NEWS))}catch(_){} if(newsWant)flowNews(true)}
   }
   syncYt();save();
