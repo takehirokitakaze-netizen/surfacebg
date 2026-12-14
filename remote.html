@@ -257,7 +257,7 @@ let ST={lists:[],active:'',rot:{on:false,every:60,pick:'all'}},cur='',editId='',
 const LL=id=>ST.lists.find(l=>l.id===id);
 
 function fillSelects(){
-  const mk=(sel,val)=>{sel.textContent='';ST.lists.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name+'（'+(l.big||l.items.length)+'件）';sel.append(o)});if(val&&LL(val))sel.value=val};
+  const mk=(sel,val)=>{sel.textContent='';ST.lists.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name+'（'+(l.items.length||l.n||0)+'件）';sel.append(o)});if(val&&LL(val))sel.value=val};
   mk($('#oneSel'),$('#oneSel').value||ST.active);
   if(!LL(editId))editId=ST.active;
   mk($('#editSel'),editId);
@@ -339,7 +339,9 @@ $('#bulkSend').onclick=()=>{
 };
 
 /* ---- テロップ ---- */
-let tkTouched=false;
+let tkTouched=false;const partBuf={};
+/* テロップの設定はこのPCにも覚えておく（Surfaceからの返事が来る前でも、前回の値を表示するため） */
+function rememberUi(tk,freq){try{const u=JSON.parse(localStorage.getItem('fk-ui')||'{}');if(tk)u.tk=tk;if(freq)u.freq=freq;localStorage.setItem('fk-ui',JSON.stringify(u))}catch(e){}}
 $('#tkSize').addEventListener('input',()=>{$('#tkSizeV').textContent=$('#tkSize').value+'%';tkTouched=true});
 $$('input[name=tp],input[name=ts]').forEach(x=>x.addEventListener('change',()=>{tkTouched=true}));
 function fillFreq(f){
@@ -367,6 +369,7 @@ $('#tkApply').onclick=async()=>{
   const pos=$('input[name=tp]:checked').value,speed=$('input[name=ts]:checked').value,size=+$('#tkSize').value;
   const name={bottom:'下',top:'上',middle:'真ん中',random:'ランダム'}[pos];
   const wxEvery=+$('#fqWx').value||5,newsEvery=+$('#fqNews').value||10,news=$('#fqNewsOn').checked;
+  rememberUi({pos,size,speed},{wx:wxEvery,news,newsEvery});
   if(await send({cmd:'tkset',pos,size,speed,wxEvery,newsEvery,news,preview:true},'テロップ：'+name+'・'+size+'%／天気'+wxEvery+'分・ニュース'+(news?newsEvery+'分':'なし')))tkTouched=false;
 };
 
@@ -432,6 +435,7 @@ function renderNg(m){
 }
 $('#ngNow').onclick=()=>ng(nowId,nowTitle);
 renderHist();
+try{const u=JSON.parse(localStorage.getItem('fk-ui')||'{}');if(u.tk)fillTk(u.tk);if(u.freq)fillFreq(u.freq)}catch(e){}
 
 function showNow(m){
   nowId=m.screen==='off'?'':String(m.id||'');nowTitle=String(m.title||'');
@@ -454,12 +458,20 @@ function listen(){
       if(m.type==='news')showNews(m.info);
       if(m.type==='ng')renderNg(m);
       if(m.type==='now'){showNow(m);if(m.id&&m.id!==cur){cur=String(m.id);renderList()}}
-      if(m.type==='state'){
-        ST={lists:(m.lists||[]).map(l=>({id:String(l.id),name:String(l.name),big:l.big||0,items:(l.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}))})),active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'},shuffle:m.shuffle!==false};
-        fillShuf();
+      if(m.type==='cfg'){
+        const old=new Map(ST.lists.map(l=>[l.id,l]));
+        ST={lists:(m.lists||[]).map(l=>{const id=String(l.id),o=old.get(id);return{id,name:String(l.name),n:+l.n||0,big:0,items:o?o.items:[]}}),
+            active:String(m.active||''),rot:m.rot||{on:false,every:60,pick:'all'},shuffle:m.shuffle!==false};
         cur=String(m.cur||cur);
         if(pendingNew){const n=ST.lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
-        renderAll();fillFreq(m.freq);fillTk(m.tk);showNews(m.newsInfo);
+        fillShuf();renderAll();fillFreq(m.freq);fillTk(m.tk);showNews(m.newsInfo);rememberUi(m.tk,m.freq);
+      }
+      if(m.type==='list1'){
+        const id=String(m.id||'');
+        const its=(m.items||[]).map(x=>({u:String(x.u||''),t:String(x.t||''),v:String(x.v||'')}));
+        if(+m.part===0)partBuf[id]=[];
+        partBuf[id]=(partBuf[id]||[]).concat(its);
+        if(+m.part>=(+m.parts||1)-1){const l=LL(id);if(l){l.items=partBuf[id];l.n=l.items.length;fillSelects();if(id===editId)renderList()}delete partBuf[id]}
       }
     }catch(_){}
   };

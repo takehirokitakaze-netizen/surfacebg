@@ -264,8 +264,11 @@ async function playNext(){
 const shuffleArr=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 function parseYT(t){
   return (t||'').split(/\s+/).filter(Boolean).map(s=>{
-    let m=s.match(/[?&]list=([\w-]+)/);if(m)return{list:m[1]};
-    m=s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/);if(m)return{v:m[1]};
+    /* 動画のURL（watch?v=…）は、&list=… が付いていてもその1本として扱う。
+       YouTubeでコピーしたURLに付く「ミックス」（list=RD…）が、おすすめを延々流す原因になるため */
+    let m=s.match(/[?&]v=([\w-]{11})/)||s.match(/(?:youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/);
+    if(m&&m[1]!=='videoseries')return{v:m[1]};
+    m=s.match(/[?&]list=([\w-]+)/);if(m&&!/^RD/.test(m[1]))return{list:m[1]};
     if(/^[\w-]{11}$/.test(s))return{v:s};
     return null;
   }).filter(Boolean);
@@ -313,6 +316,11 @@ function ytState(ev){
         if(n>1){yt.setShuffle(true);yt.playVideoAt(Math.floor(Math.random()*n));return}}catch(_){}}
     const d=yt.getVideoData();
     if(d&&d.video_id&&(S.ng||[]).includes(d.video_id)){lastVid=d.video_id;setTimeout(ytSkip,300);return}
+    const qe=ytQ[ytI];
+    if(d&&d.video_id&&qe){
+      if(qe.v&&d.video_id!==qe.v){ytNext();return}
+      if(qe.list){try{const pl=yt.getPlaylist()||[];if(pl.length&&!pl.includes(d.video_id)){ytNext();return}}catch(_){}}
+    }
     if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip();rememberTitle(d.video_id,d.title);sendStatus()}
   }
 }
@@ -609,19 +617,29 @@ function sendStatus(){
   else title=$('#start').hidden?'（動画フォルダを再生中）':'（開始画面のまま）';
   remoteSend({to:'remote',type:'now',title,id:curVid(),list:activeList().name,screen:screenOff?'off':'on',rot:S.rot.on?S.rot.every:0});
 }
+const bytes=o=>new TextEncoder().encode(JSON.stringify(o)).length;
 function sendNg(){
   const ids=(S.ng||[]).slice(-40).reverse();
-  let items=ids.map(v=>({v,t:(TT[v]||'').slice(0,36)}));
-  if(JSON.stringify(items).length>3500)items=ids.map(v=>({v,t:''}));
+  let items=ids.map(v=>({v,t:(TT[v]||'').slice(0,30)}));
+  while(items.length&&bytes({items})>3400)items.pop();
   remoteSend({to:'remote',type:'ng',items,total:(S.ng||[]).length});
 }
+/* 状態は「設定」と「リストの中身」に分けて送る（1通4KBまでの制限があるため） */
 function sendState(){
-  const mk=n=>S.lists.map(l=>({id:l.id,name:l.name,items:l.urls.map(u=>{const e=parseYT(u)[0];let t='';if(e&&e.v)t=TT[e.v]||'';else if(e&&e.list)t='（再生リスト）';return{u,t:t.slice(0,n),v:e&&e.v||''}})}));
-  const base={to:'remote',type:'state',tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10},newsInfo:newsInfo(),active:S.active,rot:S.rot,shuffle:!!S.shuffle,cur:curVid(),screen:screenOff?'off':'on'};
-  let o={...base,lists:mk(36)};
-  if(JSON.stringify(o).length>3800)o.lists=mk(0);
-  if(JSON.stringify(o).length>3800){o.lists=o.lists.map(l=>l.id===S.active?l:{id:l.id,name:l.name,items:[],big:l.items.length});}
-  remoteSend(o);
+  remoteSend({to:'remote',type:'cfg',tk:S.tk,freq:{wx:S.every,news:S.news!==false,newsEvery:S.newsEvery||10},newsInfo:newsInfo(),
+    active:S.active,rot:S.rot,shuffle:!!S.shuffle,cur:curVid(),screen:screenOff?'off':'on',
+    lists:S.lists.map(l=>({id:l.id,name:l.name,n:l.urls.length}))});
+  S.lists.forEach((l,i)=>setTimeout(()=>sendListItems(l),200*(i+1)));
+}
+function sendListItems(l){
+  const items=l.urls.map(u=>{const e=parseYT(u)[0];let t='';if(e&&e.v)t=TT[e.v]||'';else if(e&&e.list)t='（再生リスト）';return{u,t:t.slice(0,30),v:e&&e.v||''}});
+  const parts=[];let cur=[];
+  for(const it of items){
+    if(cur.length&&bytes({to:'remote',type:'list1',id:l.id,part:99,parts:99,items:cur.concat(it)})>3400){parts.push(cur);cur=[]}
+    cur.push(it);
+  }
+  parts.push(cur);
+  parts.forEach((p,i)=>setTimeout(()=>remoteSend({to:'remote',type:'list1',id:l.id,part:i,parts:parts.length,items:p}),i*150));
 }
 const keyOf=u=>{const e=parseYT(u)[0];return e?ek(e):''};
 function reloadQueue(keepCurrent){
