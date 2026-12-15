@@ -362,7 +362,7 @@ function ytState(ev){
       if(qe.v&&d.video_id!==qe.v){ytNext();return}
       if(qe.list){try{const pl=yt.getPlaylist()||[];if(pl.length&&!pl.includes(d.video_id)){ytNext();return}}catch(_){}}
     }
-    if(d&&d.video_id!==lastVid){lastVid=d.video_id;showCaption(d.title||'');armClip();rememberTitle(d.video_id,d.title);sendStatus()}
+    if(d&&d.video_id!==lastVid){lastVid=d.video_id;ccApply(d.video_id);showCaption(d.title||'');armClip();rememberTitle(d.video_id,d.title);sendStatus()}
   }
 }
 function ytError(){
@@ -894,6 +894,26 @@ document.addEventListener('pointerdown',sndRetry,true);
 window.addEventListener('blur',()=>setTimeout(sndRetry,200));  /* 動画の上をタップしたとき */
 function saveSnd(){dbPut('snd',{on:!!S.snd.on,vol:S.snd.vol})}
 
+/* ---- 字幕：オフにした動画は覚えておき、次に流れたときもオフにする ---- */
+function ccSet(on){
+  try{if(on){yt.loadModule('captions')}else{yt.unloadModule('captions')}}catch(_){}
+}
+function ccApply(id){
+  if(!(S.ccoff||[]).includes(id))return;
+  /* 字幕は再生が始まってから読み込まれるので、少しおいて何度か消す */
+  [300,1500,4000].forEach(ms=>setTimeout(()=>{if(lastVid===id)ccSet(false)},ms));
+}
+function ccToggle(){
+  if(screenOff||mode!=='yt'||!yt)return;
+  let id='';try{id=(yt.getVideoData()||{}).video_id||''}catch(_){}
+  if(!id)return;
+  const off=!(S.ccoff||[]).includes(id);
+  S.ccoff=off?[...(S.ccoff||[]),id]:(S.ccoff||[]).filter(x=>x!==id);
+  ccSet(!off);
+  dbPut('ccoff/'+id,off?true:null);
+  sndShow(off?'字幕をオフにしました（この動画は次からもオフ）':'字幕をオンにしました');
+}
+
 /* 動画タイトルを画面の左上に出しっぱなしにする（リモコンでオン／オフ） */
 function showVTitle(t){
   const el=$('#vtitle');
@@ -961,6 +981,7 @@ function runCmd(m){
   if(c==='weather'){showWeather(true);return}
   if(c==='newsflow'){flowNews(true);return}
   if(c==='anniv'){flowAnniv(true);return}
+  if(c==='cc'){ccToggle();return}
   if(c==='sound'){S.snd={on:!(S.snd&&S.snd.on),vol:(S.snd&&S.snd.vol)||40};sndBlocked=false;applySnd();saveSnd();sndShow(S.snd.on?'🔊 音を出します（音量 '+S.snd.vol+'）':'🔇 音を消しました');return}
   if(c==='vol'){
     const v=Math.max(0,Math.min(100,((S.snd&&S.snd.vol)||40)+(+m.d||0)));
@@ -1014,6 +1035,7 @@ function applyM(){
   {const n={on:!!(m.snd&&m.snd.on),vol:Math.max(0,Math.min(100,m.snd&&m.snd.vol!=null?+m.snd.vol:40))};
    if(!S.snd||S.snd.on!==n.on||S.snd.vol!==n.vol){S.snd=n;applySnd()}}
   S.ng=m.ng?Object.keys(m.ng):[];
+  S.ccoff=m.ccoff?Object.keys(m.ccoff):[];
   if(m.titles)for(const k in m.titles)TT[k]=m.titles[k];
   if(m.news&&m.news.items){
     const it=arr(m.news.items).map(x=>String(x).trim().slice(0,70)).filter(Boolean).slice(0,80);

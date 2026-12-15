@@ -97,7 +97,7 @@ summary{cursor:pointer;color:var(--sub)}
     </div>
     <div id="sndNote" style="color:var(--warn,#f0a35e);font-size:13px;margin-top:4px" hidden>Surfaceのブラウザが音を止めています。Surfaceの画面を一度タップすると音が出ます</div>
     <label class="opt" style="margin-top:10px"><input type="checkbox" id="vtOn">Surfaceの画面の左上に、動画のタイトルをいつも出す</label>
-    <div class="row" style="margin-top:10px"><button id="findNow" hidden>リストのどれか探す</button><button class="warn" id="ngNow" hidden>イマイチ（削除）</button><button class="mini" id="back10" hidden>⏪ 10秒</button><button class="mini" id="fwd10" hidden>10秒 ⏩</button></div>
+    <div class="row" style="margin-top:10px"><button id="findNow" hidden>リストのどれか探す</button><button class="warn" id="ngNow" hidden>イマイチ（削除）</button><button class="mini" id="back10" hidden>⏪ 10秒</button><button class="mini" id="fwd10" hidden>10秒 ⏩</button><button class="mini" id="ccNow" hidden>字幕オン／オフ</button></div>
   </div>
 
   <button class="main big" id="pastePlay">コピーしたURLを今すぐ流す</button>
@@ -277,7 +277,7 @@ async function send(o,label){
   if(!DBURL){toast('db.txt が見つかりません（GitHubに置いてください）');return false}
   try{
     const c=o.cmd;
-    if(['next','weather','newsflow','screenoff','screenon','newsreq','anniv'].includes(c))await cmd(c);
+    if(['next','weather','newsflow','screenoff','screenon','newsreq','anniv','cc'].includes(c))await cmd(c);
     else if(c==='seek')await cmd('seek',{d:o.d});
     else if(c==='status'||c==='getlist'||c==='getng'){render(true)}
     else if(c==='play'){
@@ -575,6 +575,7 @@ function sendSnd(){
 }
 $('#sndOn').onchange=sendSnd;
 $('#sndVol').oninput=()=>{$('#sndV').textContent=$('#sndVol').value;sendSnd()};
+$('#ccNow').onclick=()=>send({cmd:'cc'},'字幕オン／オフ');
 $('#back10').onclick=()=>send({cmd:'seek',d:-10},'10秒戻す');
 $('#fwd10').onclick=()=>send({cmd:'seek',d:10},'10秒送る');
 $('#vtOn').onchange=async e=>{
@@ -587,7 +588,7 @@ try{const u=JSON.parse(localStorage.getItem('fk-ui')||'{}');if(u.tk)fillTk(u.tk)
 
 function showNow(m){
   nowId=m.screen==='off'?'':String(m.id||'');nowTitle=String(m.title||'');
-  $('#ngNow').hidden=!nowId;$('#findNow').hidden=!nowId;$('#back10').hidden=!nowId;$('#fwd10').hidden=!nowId;
+  $('#ngNow').hidden=!nowId;$('#findNow').hidden=!nowId;$('#back10').hidden=!nowId;$('#ccNow').hidden=!nowId;$('#fwd10').hidden=!nowId;
   const img=$('#nowImg');if(nowId){img.src=thumb(nowId);img.hidden=false}else img.hidden=true;
   if(nowId)addHist(nowId,nowTitle);
   $('#nowT').textContent=m.screen==='off'?'画面オフ中':(m.title||'（タイトル不明）');
