@@ -351,7 +351,7 @@ function ytState(ev){
     ytNext();
   }
   if(ev.data===YT.PlayerState.PLAYING){
-    ytErr=0;yt.mute();
+    ytErr=0;applySnd();
     if(plShuf){plShuf=false;
       try{const n=(yt.getPlaylist()||[]).length;yt.setLoop(false);
         if(n>1){yt.setShuffle(true);yt.playVideoAt(Math.floor(Math.random()*n));return}}catch(_){}}
@@ -388,7 +388,7 @@ async function startYT(){
     fr.referrerPolicy='strict-origin-when-cross-origin';
     fr.src='https://www.youtube.com/embed/'+(f0.list?'videoseries':f0.v)+'?'+q;
     $('#ytp').replaceWith(fr);
-    yt=new YT.Player(fr,{events:{onReady:()=>{yt.mute();ytNext()},onStateChange:ytState,onError:ytError}});
+    yt=new YT.Player(fr,{events:{onReady:()=>{applySnd();ytNext()},onStateChange:ytState,onError:ytError}});
   }else ytNext();
   begin();
 }
@@ -868,6 +868,32 @@ function rememberTitle(id,t){
   dbPut('titles/'+id,String(t).slice(0,80));
 }
 function curVid(){try{if(mode==='yt'&&yt)return (yt.getVideoData()||{}).video_id||''}catch(_){}return ''}
+/* ---- 音（リモコンでオン／オフと音量。ブラウザが止めたら、画面を一度タップしてもらう） ---- */
+let sndBlocked=false,sndChk=null;
+function sndShow(t){const cp=$('#cap');clearTimeout(capTimer);cp.textContent=t;cp.classList.add('on');capTimer=setTimeout(()=>cp.classList.remove('on'),2200)}
+function applySnd(){
+  const on=!!(S.snd&&S.snd.on)&&!sndBlocked&&!screenOff,vol=Math.max(0,Math.min(100,+((S.snd||{}).vol)||40));
+  vids.forEach(v=>{v.muted=!on;v.volume=vol/100});
+  if(!(mode==='yt'&&yt))return;
+  try{
+    if(!on){yt.mute();return}
+    yt.setVolume(vol);
+    if(!yt.isMuted())return;
+    yt.unMute();
+    /* ブラウザの決まりで「音あり」が止められると、動画が一時停止される。そのときは音なしで続ける */
+    clearTimeout(sndChk);sndChk=setTimeout(()=>{
+      try{if(yt.getPlayerState()===2&&!screenOff&&S.snd&&S.snd.on){
+        sndBlocked=true;yt.mute();yt.playVideo();sendStatus();
+        sndShow('音を出すには、Surfaceの画面を一度タップしてください');
+      }}catch(_){}
+    },1500);
+  }catch(_){}
+}
+function sndRetry(){if(sndBlocked){sndBlocked=false;applySnd();sendStatus()}}
+document.addEventListener('pointerdown',sndRetry,true);
+window.addEventListener('blur',()=>setTimeout(sndRetry,200));  /* 動画の上をタップしたとき */
+function saveSnd(){dbPut('snd',{on:!!S.snd.on,vol:S.snd.vol})}
+
 /* 動画タイトルを画面の左上に出しっぱなしにする（リモコンでオン／オフ） */
 function showVTitle(t){
   const el=$('#vtitle');
@@ -879,7 +905,7 @@ function sendStatus(){
   if(mode==='yt'&&yt){try{title=(yt.getVideoData()||{}).title||''}catch(_){}}
   else title=$('#start').hidden?'（動画フォルダを再生中）':'（開始画面のまま）';
   showVTitle(title);
-  dbPut('status',{title,id:curVid(),list:activeList().name,screen:screenOff?'off':'on',rot:S.rot.on?S.rot.every:0,at:{'.sv':'timestamp'}});
+  dbPut('status',{sndBlocked:sndBlocked&&!!(S.snd&&S.snd.on),title,id:curVid(),list:activeList().name,screen:screenOff?'off':'on',rot:S.rot.on?S.rot.every:0,at:{'.sv':'timestamp'}});
 }
 const keyOf=u=>{const e=parseYT(u)[0];return e?ek(e):''};
 function reloadQueue(keepCurrent){
@@ -912,13 +938,14 @@ function setScreen(off){
   if(off){stopCur();tkQ.length=0;tkBusy=false;hideAll()}$('#black').classList.toggle('on',off);
   if(off){
     clearTimeout(clipTimer);
+    try{if(yt)yt.mute()}catch(_){}
     try{if(yt)yt.pauseVideo()}catch(_){}
     vids.forEach(v=>v.pause());
     $('#weather').classList.remove('on');
     try{if(lock){lock.release();lock=null}}catch(_){}
   }else{
     if(!$('#start').hidden){}else{wake();
-      if(mode==='yt'&&yt){try{yt.playVideo()}catch(_){}}
+      if(mode==='yt'&&yt){try{yt.playVideo()}catch(_){}applySnd()}
       else if(files.length){vids[cur].play().catch(()=>{})}
       armClip();
     }
@@ -934,6 +961,12 @@ function runCmd(m){
   if(c==='weather'){showWeather(true);return}
   if(c==='newsflow'){flowNews(true);return}
   if(c==='anniv'){flowAnniv(true);return}
+  if(c==='sound'){S.snd={on:!(S.snd&&S.snd.on),vol:(S.snd&&S.snd.vol)||40};sndBlocked=false;applySnd();saveSnd();sndShow(S.snd.on?'🔊 音を出します（音量 '+S.snd.vol+'）':'🔇 音を消しました');return}
+  if(c==='vol'){
+    const v=Math.max(0,Math.min(100,((S.snd&&S.snd.vol)||40)+(+m.d||0)));
+    S.snd={on:v>0,vol:v||((S.snd&&S.snd.vol)||40)};sndBlocked=false;applySnd();saveSnd();
+    sndShow(v>0?'🔊 音量 '+v:'🔇 音を消しました');return;
+  }
   if(c==='seek'){
     /* 早送り・巻き戻し（秒）。動画の終わりを越えないようにする */
     if(screenOff||mode!=='yt'||!yt)return;
@@ -978,6 +1011,8 @@ function applyM(){
   if(m.tk)S.tk={pos:m.tk.pos||'bottom',size:+m.tk.size||100,speed:m.tk.speed||'normal',wx:m.tk.wx||'board',nw:m.tk.nw||'headline',hold:+m.tk.hold||10};
   if(m.freq){S.every=+m.freq.wx||S.every;S.news=m.freq.news!==false;S.newsEvery=+m.freq.newsEvery||S.newsEvery;S.anniv=m.freq.anniv!==false;S.annivEvery=+m.freq.annivEvery||S.annivEvery||30}
   S.vtitle=!!(m.view&&m.view.title);showVTitle();
+  {const n={on:!!(m.snd&&m.snd.on),vol:Math.max(0,Math.min(100,m.snd&&m.snd.vol!=null?+m.snd.vol:40))};
+   if(!S.snd||S.snd.on!==n.on||S.snd.vol!==n.vol){S.snd=n;applySnd()}}
   S.ng=m.ng?Object.keys(m.ng):[];
   if(m.titles)for(const k in m.titles)TT[k]=m.titles[k];
   if(m.news&&m.news.items){

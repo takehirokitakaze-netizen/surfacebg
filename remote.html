@@ -90,6 +90,12 @@ summary{cursor:pointer;color:var(--sub)}
         <div id="conn" style="color:var(--sub);font-size:12px;margin-top:4px"></div>
       </div>
     </div>
+    <div class="row" style="margin-top:10px;align-items:center">
+      <label class="opt" style="margin:0;flex:none"><input type="checkbox" id="sndOn">音を出す</label>
+      <input type="range" id="sndVol" min="0" max="100" step="5" style="flex:1;min-width:120px">
+      <span id="sndV" style="flex:none;width:3em;text-align:right">40</span>
+    </div>
+    <div id="sndNote" style="color:var(--warn,#f0a35e);font-size:13px;margin-top:4px" hidden>Surfaceのブラウザが音を止めています。Surfaceの画面を一度タップすると音が出ます</div>
     <label class="opt" style="margin-top:10px"><input type="checkbox" id="vtOn">Surfaceの画面の左上に、動画のタイトルをいつも出す</label>
     <div class="row" style="margin-top:10px"><button id="findNow" hidden>リストのどれか探す</button><button class="warn" id="ngNow" hidden>イマイチ（削除）</button><button class="mini" id="back10" hidden>⏪ 10秒</button><button class="mini" id="fwd10" hidden>10秒 ⏩</button></div>
   </div>
@@ -560,6 +566,15 @@ function renderNg(m){
 }
 $('#ngNow').onclick=()=>ng(nowId,nowTitle);
 $('#findNow').onclick=findNow;
+let sndT=null,sndTouched=0;
+function sendSnd(){
+  const on=$('#sndOn').checked,vol=+$('#sndVol').value;sndTouched=Date.now();
+  clearTimeout(sndT);sndT=setTimeout(async()=>{
+    try{await dbW('PUT','snd',{on,vol});logIt('音：'+(on?'オン（音量'+vol+'）':'オフ'))}catch(_){toast('送れませんでした')}
+  },250);
+}
+$('#sndOn').onchange=sendSnd;
+$('#sndVol').oninput=()=>{$('#sndV').textContent=$('#sndVol').value;sendSnd()};
 $('#back10').onclick=()=>send({cmd:'seek',d:-10},'10秒戻す');
 $('#fwd10').onclick=()=>send({cmd:'seek',d:10},'10秒送る');
 $('#vtOn').onchange=async e=>{
@@ -595,6 +610,10 @@ function render(force){
   const rot=M.rot||{on:false,every:60,pick:'all'};
   ST={lists,active:String(M.active||''),rot:{on:!!rot.on,every:+rot.every||60,pick:(!rot.pick||rot.pick==='all')?'all':arr(rot.pick).map(String)},shuffle:M.shuffle!==false};
   $('#vtOn').checked=!!(M.view&&M.view.title);
+  if(Date.now()-sndTouched>1500&&document.activeElement!==$('#sndVol')){
+    const sd=M.snd||{};$('#sndOn').checked=!!sd.on;$('#sndVol').value=sd.vol!=null?sd.vol:40;$('#sndV').textContent=$('#sndVol').value;
+  }
+  $('#sndNote').hidden=!((M.status||{}).sndBlocked);
   const st=M.status||{};
   if(st.id!==undefined){showNow(st);cur=String(st.id||'')}
   const sig=JSON.stringify([M.lists,M.active,M.rot,M.shuffle,M.titles?Object.keys(M.titles).length:0]);
