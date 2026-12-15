@@ -1069,8 +1069,8 @@ function flowNews(now){
   else flowItems(pick.map(t=>({t,cls:''})),'ニュース',now);
 }
 let annivT=null;
-function armAnniv(){clearInterval(annivT);annivT=null;if(S.anniv!==false)annivT=setInterval(()=>{if(!$('#start').hidden)flowAnniv()},Math.max(5,S.annivEvery||30)*60000)}
-function armNews(){clearInterval(newsT);newsT=null;if(S.news!==false)newsT=setInterval(()=>{if(!$('#start').hidden)flowNews()},Math.max(1,S.newsEvery||10)*60000)}
+function armAnniv(){clearInterval(annivT);annivT=null;if(S.anniv!==false)annivT=setInterval(()=>{if($('#start').hidden&&!screenOff)flowAnniv()},Math.max(5,S.annivEvery||30)*60000)}
+function armNews(){clearInterval(newsT);newsT=null;if(S.news!==false)newsT=setInterval(()=>{if($('#start').hidden&&!screenOff)flowNews()},Math.max(1,S.newsEvery||10)*60000)}
 armNews();armAnniv();
 
 /* ---- 起動時の自動開始 ---- */
