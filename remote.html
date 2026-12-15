@@ -90,7 +90,8 @@ summary{cursor:pointer;color:var(--sub)}
         <div id="conn" style="color:var(--sub);font-size:12px;margin-top:4px"></div>
       </div>
     </div>
-    <div class="row" style="margin-top:10px"><button id="findNow" hidden>リストのどれか探す</button><button class="warn" id="ngNow" hidden>イマイチ（削除）</button></div>
+    <label class="opt" style="margin-top:10px"><input type="checkbox" id="vtOn">Surfaceの画面の左上に、動画のタイトルをいつも出す</label>
+    <div class="row" style="margin-top:10px"><button id="findNow" hidden>リストのどれか探す</button><button class="warn" id="ngNow" hidden>イマイチ（削除）</button><button class="mini" id="back10" hidden>⏪ 10秒</button><button class="mini" id="fwd10" hidden>10秒 ⏩</button></div>
   </div>
 
   <button class="main big" id="pastePlay">コピーしたURLを今すぐ流す</button>
@@ -271,6 +272,7 @@ async function send(o,label){
   try{
     const c=o.cmd;
     if(['next','weather','newsflow','screenoff','screenon','newsreq','anniv'].includes(c))await cmd(c);
+    else if(c==='seek')await cmd('seek',{d:o.d});
     else if(c==='status'||c==='getlist'||c==='getng'){render(true)}
     else if(c==='play'){
       const k=keyU(o.url);
@@ -558,12 +560,19 @@ function renderNg(m){
 }
 $('#ngNow').onclick=()=>ng(nowId,nowTitle);
 $('#findNow').onclick=findNow;
+$('#back10').onclick=()=>send({cmd:'seek',d:-10},'10秒戻す');
+$('#fwd10').onclick=()=>send({cmd:'seek',d:10},'10秒送る');
+$('#vtOn').onchange=async e=>{
+  const on=e.target.checked;
+  try{await dbW('PUT','view/title',on);toast(on?'タイトルを出します':'タイトルを消します');logIt('動画タイトル表示：'+(on?'オン':'オフ'))}
+  catch(_){e.target.checked=!on;toast('送れませんでした')}
+};
 renderHist();
 try{const u=JSON.parse(localStorage.getItem('fk-ui')||'{}');if(u.tk)fillTk(u.tk);if(u.freq)fillFreq(u.freq)}catch(e){}
 
 function showNow(m){
   nowId=m.screen==='off'?'':String(m.id||'');nowTitle=String(m.title||'');
-  $('#ngNow').hidden=!nowId;$('#findNow').hidden=!nowId;
+  $('#ngNow').hidden=!nowId;$('#findNow').hidden=!nowId;$('#back10').hidden=!nowId;$('#fwd10').hidden=!nowId;
   const img=$('#nowImg');if(nowId){img.src=thumb(nowId);img.hidden=false}else img.hidden=true;
   if(nowId)addHist(nowId,nowTitle);
   $('#nowT').textContent=m.screen==='off'?'画面オフ中':(m.title||'（タイトル不明）');
@@ -585,6 +594,7 @@ function render(force){
   }).sort((a,b)=>a.o-b.o);
   const rot=M.rot||{on:false,every:60,pick:'all'};
   ST={lists,active:String(M.active||''),rot:{on:!!rot.on,every:+rot.every||60,pick:(!rot.pick||rot.pick==='all')?'all':arr(rot.pick).map(String)},shuffle:M.shuffle!==false};
+  $('#vtOn').checked=!!(M.view&&M.view.title);
   const st=M.status||{};
   if(st.id!==undefined){showNow(st);cur=String(st.id||'')}
   const sig=JSON.stringify([M.lists,M.active,M.rot,M.shuffle,M.titles?Object.keys(M.titles).length:0]);
