@@ -23,6 +23,9 @@ button,input{font:inherit}
 <style>
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 2s ease}
 video.on{opacity:1}
+/* 「全体を見せる」：映像を切らずに画面に収める（Surfaceは横長の動画より縦が長いので、上下に黒い帯が出る） */
+body.fitc video{object-fit:contain}
+body.fitc #ytWrap iframe,body.fitc #ytp{width:min(100vw,177.78vh);height:min(100vh,56.25vw);transform:translate(-50%,-50%)}
 .shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.5),transparent 42%),linear-gradient(to bottom,rgba(0,0,0,.32),transparent 26%)}
 </style>
 <style>
@@ -1032,6 +1035,7 @@ function applyM(){
   if(m.tk)S.tk={pos:m.tk.pos||'bottom',size:+m.tk.size||100,speed:m.tk.speed||'normal',wx:m.tk.wx||'board',nw:m.tk.nw||'headline',hold:+m.tk.hold||10};
   if(m.freq){S.every=+m.freq.wx||S.every;S.news=m.freq.news!==false;S.newsEvery=+m.freq.newsEvery||S.newsEvery;S.anniv=m.freq.anniv!==false;S.annivEvery=+m.freq.annivEvery||S.annivEvery||30}
   S.vtitle=!!(m.view&&m.view.title);showVTitle();
+  document.body.classList.toggle('fitc',!!(m.view&&m.view.fit==='contain'));
   {const n={on:!!(m.snd&&m.snd.on),vol:Math.max(0,Math.min(100,m.snd&&m.snd.vol!=null?+m.snd.vol:40))};
    if(!S.snd||S.snd.on!==n.on||S.snd.vol!==n.vol){S.snd=n;applySnd()}}
   S.ng=m.ng?Object.keys(m.ng):[];

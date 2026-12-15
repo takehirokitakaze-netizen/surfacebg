@@ -96,6 +96,11 @@ summary{cursor:pointer;color:var(--sub)}
       <span id="sndV" style="flex:none;width:3em;text-align:right">40</span>
     </div>
     <div id="sndNote" style="color:var(--warn,#f0a35e);font-size:13px;margin-top:4px" hidden>Surfaceのブラウザが音を止めています。Surfaceの画面を一度タップすると音が出ます</div>
+    <div class="row" style="margin-top:10px;align-items:center;flex-wrap:wrap">
+      <span style="flex:none">映像の合わせ方：</span>
+      <label class="opt" style="margin:0"><input type="radio" name="fit" value="contain">全体を見せる（上下に黒い帯）</label>
+      <label class="opt" style="margin:0"><input type="radio" name="fit" value="cover">画面いっぱい（端が切れる）</label>
+    </div>
     <label class="opt" style="margin-top:10px"><input type="checkbox" id="vtOn">Surfaceの画面の左上に、動画のタイトルをいつも出す</label>
     <div class="row" style="margin-top:10px"><button id="findNow" hidden>リストのどれか探す</button><button class="warn" id="ngNow" hidden>イマイチ（削除）</button><button class="mini" id="back10" hidden>⏪ 10秒</button><button class="mini" id="fwd10" hidden>10秒 ⏩</button><button class="mini" id="ccNow" hidden>字幕オン／オフ</button></div>
   </div>
@@ -575,6 +580,9 @@ function sendSnd(){
 }
 $('#sndOn').onchange=sendSnd;
 $('#sndVol').oninput=()=>{$('#sndV').textContent=$('#sndVol').value;sendSnd()};
+document.querySelectorAll('input[name=fit]').forEach(r=>r.onchange=async()=>{
+  try{await dbW('PUT','view/fit',r.value);logIt('映像の合わせ方：'+(r.value==='contain'?'全体を見せる':'画面いっぱい'))}catch(_){toast('送れませんでした')}
+});
 $('#ccNow').onclick=()=>send({cmd:'cc'},'字幕オン／オフ');
 $('#back10').onclick=()=>send({cmd:'seek',d:-10},'10秒戻す');
 $('#fwd10').onclick=()=>send({cmd:'seek',d:10},'10秒送る');
@@ -611,6 +619,7 @@ function render(force){
   const rot=M.rot||{on:false,every:60,pick:'all'};
   ST={lists,active:String(M.active||''),rot:{on:!!rot.on,every:+rot.every||60,pick:(!rot.pick||rot.pick==='all')?'all':arr(rot.pick).map(String)},shuffle:M.shuffle!==false};
   $('#vtOn').checked=!!(M.view&&M.view.title);
+  {const fv=(M.view&&M.view.fit)||'cover';document.querySelectorAll('input[name=fit]').forEach(r=>r.checked=r.value===fv)}
   if(Date.now()-sndTouched>1500&&document.activeElement!==$('#sndVol')){
     const sd=M.snd||{};$('#sndOn').checked=!!sd.on;$('#sndVol').value=sd.vol!=null?sd.vol:40;$('#sndV').textContent=$('#sndVol').value;
   }
