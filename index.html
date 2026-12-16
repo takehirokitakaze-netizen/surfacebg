@@ -955,7 +955,8 @@ function reloadQueue(keepCurrent){
   const ck=keepCurrent&&ytQ[ytI]?ek(ytQ[ytI]):'';
   ytQ=parseYT(S.yt);if(S.shuffle)shuffleArr(ytQ);
   const at=ck?ytQ.findIndex(x=>ek(x)===ck):-1;
-  if(at>=0){ytQ.unshift(ytQ.splice(at,1)[0]);ytI=0}else ytI=-1;
+  /* 今の動画を先頭に。順番どおりのときは、そのあとをリストの続きにする */
+  if(at>=0){if(S.shuffle)ytQ.unshift(ytQ.splice(at,1)[0]);else ytQ=ytQ.slice(at).concat(ytQ.slice(0,at));ytI=0}else ytI=-1;
   if(!keepCurrent){if(ytQ.length)ytNext();else{try{yt.stopVideo()}catch(_){}}}
 }
 function useList(id,fromDb){
@@ -1035,8 +1036,10 @@ function runCmd(m){
     if(S.rot.on){S.rot.on=false;setAt('rot/on',false);dbPut('rot/on',false);armRot();if(prevSig)prevSig.rot=JSON.stringify(S.rot)}
     syncYt();save();if(prevSig)prevSig.urls=S.yt;
     if(mode==='yt'&&yt){
-      const k=ek(e);ytQ=parseYT(S.yt).filter(x=>ek(x)!==k);if(S.shuffle)shuffleArr(ytQ);
-      ytQ.unshift(e);ytI=-1;ytNext();
+      const k=ek(e),all=parseYT(S.yt),at=all.findIndex(x=>ek(x)===k);
+      if(S.shuffle||at<0){ytQ=all.filter(x=>ek(x)!==k);if(S.shuffle)shuffleArr(ytQ);ytQ.unshift(e)}
+      else ytQ=all.slice(at).concat(all.slice(0,at));  /* 順番どおり：選んだ動画からリストの続きへ */
+      ytI=-1;ytNext();
     }else{ytFirst=e;startYT()}
     sendStatus();return;
   }
