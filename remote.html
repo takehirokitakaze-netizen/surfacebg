@@ -54,6 +54,8 @@ section{margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}
 #list li.cur{border-color:var(--acc)}
 #list .t{font-size:16px;overflow-wrap:anywhere}
 #list .u{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+#list .o{font-size:12px;color:var(--sub);overflow-wrap:anywhere;margin-top:2px}
+#list .nk{display:flex;gap:6px;margin-bottom:4px}#list .nk input{min-height:40px;font-size:15px}
 #list .b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 #list .b button{min-height:44px;padding:0 14px;font-size:14px}
 #list .empty{color:var(--sub);background:none;padding:6px 0;display:block}
@@ -375,12 +377,24 @@ function renderList(){
     const li=document.createElement('li');const now=it.v&&it.v===cur&&l.id===ST.active;if(now)li.className='cur';
     if(FOUND&&FOUND.u===it.u&&Date.now()<FOUND.until)li.classList.add('found');
     const info=document.createElement('div');
-    const t=document.createElement('div');t.className='t';t.textContent=(now?'▶ ':'')+(it.t||'（まだ流れていない動画）');
+    const t=document.createElement('div');t.className='t';t.textContent=(now?'▶ ':'')+(it.nick||it.t||'（まだ流れていない動画）');
     const u=document.createElement('div');u.className='u';u.textContent=it.u;
-    info.append(t,u);
+    if(it.v&&NKED===it.v){
+      /* 表示名を書き換え中：空にして保存すると元のタイトルに戻る */
+      const f=document.createElement('div');f.className='nk';
+      const inp=document.createElement('input');inp.type='text';inp.value=NKDRAFT;inp.placeholder='リストでの表示名（空にすると元のタイトル）';
+      inp.oninput=()=>{NKDRAFT=inp.value};
+      inp.onkeydown=e=>{if(e.key==='Enter')saveNick(it.v);if(e.key==='Escape'){NKED='';renderList()}};
+      const ok=document.createElement('button');ok.className='mini';ok.textContent='保存';ok.onclick=()=>saveNick(it.v);
+      const ng=document.createElement('button');ng.className='mini';ng.textContent='やめる';ng.onclick=()=>{NKED='';renderList()};
+      f.append(inp,ok,ng);info.append(f);setTimeout(()=>{inp.focus();inp.select()},0);
+    }else info.append(t);
+    if(it.nick&&it.t){const o=document.createElement('div');o.className='o';o.textContent='元のタイトル：'+it.t;info.append(o)}
+    info.append(u);
     const b=document.createElement('div');b.className='b';
     const mkB=(txt,fn,dis,cls)=>{const x=document.createElement('button');x.textContent=txt;x.disabled=!!dis;if(cls)x.className=cls;x.onclick=fn;b.append(x)};
     mkB('今すぐ流す',()=>playUrl(it.u));
+    if(it.v)mkB('名前',()=>{NKED=it.v;NKDRAFT=it.nick||it.t||'';renderList()});
     mkB('↑',()=>move(i,-1),i===0);
     mkB('↓',()=>move(i,1),i===l.items.length-1);
     mkB('削除',()=>{l.items.splice(i,1);renderList();push()},false,'warn');
@@ -389,6 +403,17 @@ function renderList(){
   if(!$('#bulkBox').open)$('#bulk').value=l.items.map(x=>x.u).join('\n');
 }
 function renderAll(){fillSelects();fillMode();renderList()}
+/* リストでの表示名（動画ごと。Surfaceの画面のタイトルは元のまま） */
+let NKED='',NKDRAFT='';
+async function saveNick(v){
+  const name=NKDRAFT.trim().slice(0,60),orig=String((M.titles||{})[v]||'');
+  NKED='';
+  try{
+    await dbW('PUT','nick/'+v,name&&name!==orig?name:null);
+    toast(name&&name!==orig?'表示名を「'+name+'」にしました':'元のタイトルに戻しました');
+  }catch(_){toast('送れませんでした')}
+  renderList();
+}
 
 let pushT=null;
 function move(i,d){const l=LL(editId),j=i+d;if(!l||j<0||j>=l.items.length)return;[l.items[i],l.items[j]]=[l.items[j],l.items[i]];renderList();push()}
@@ -617,9 +642,9 @@ function setAt(path,val){
   if(val===null)delete o[ks[ks.length-1]];else o[ks[ks.length-1]]=val;
 }
 function render(force){
-  const T=M.titles||{};
+  const T=M.titles||{},NK=M.nick||{};
   const lists=Object.entries(M.lists||{}).filter(([,l])=>l&&typeof l==='object').map(([id,l])=>{
-    const items=arr(l.urls).map(String).map(u=>{const v=vOf(u);return{u,v,t:v?(T[v]||''):(/[?&]list=/.test(u)?'（再生リスト）':'')}});
+    const items=arr(l.urls).map(String).map(u=>{const v=vOf(u);return{u,v,nick:v?String(NK[v]||''):'',t:v?(T[v]||''):(/[?&]list=/.test(u)?'（再生リスト）':'')}});
     return{id,name:String(l.name||'リスト'),o:+l.o||0,n:items.length,big:0,items};
   }).sort((a,b)=>a.o-b.o);
   const rot=M.rot||{on:false,every:60,pick:'all'};
@@ -633,7 +658,7 @@ function render(force){
   $('#sndNote').hidden=!((M.status||{}).sndBlocked);
   const st=M.status||{};
   if(st.id!==undefined){showNow(st);cur=String(st.id||'')}
-  const sig=JSON.stringify([M.lists,M.active,M.rot,M.shuffle,M.titles?Object.keys(M.titles).length:0]);
+  const sig=JSON.stringify([M.lists,M.active,M.rot,M.shuffle,M.titles?Object.keys(M.titles).length:0,M.nick||{}]);
   if(force||sig!==lastSig){
     lastSig=sig;
     if(pendingNew){const n=lists.find(l=>l.name===pendingNew);if(n){editId=n.id;pendingNew=''}}
