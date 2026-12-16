@@ -115,7 +115,7 @@ body.tk.tkb #weather{bottom:calc(clamp(56px,8vh,78px) * var(--k,1) + 20px)}
 .hl li{display:flex;gap:16px;align-items:baseline;font-size:calc(clamp(20px,2.9vw,40px) * var(--k,1));line-height:1.25;opacity:0;transform:translateX(-70px);transition:opacity .32s cubic-bezier(.2,.8,.2,1),transform .32s cubic-bezier(.2,.8,.2,1);border-left:5px solid var(--acc);padding:6px 22px 8px 16px;background:rgba(6,10,16,.58);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:0 10px 10px 0}
 .hl li.in{opacity:1;transform:none}
 .hl-tag.anniv{background:var(--acc)}
-.hl-sec{display:inline-block;margin:clamp(10px,2vh,20px) 0 clamp(6px,1.2vh,12px);padding:3px 14px;background:rgba(6,10,16,.6);border-radius:8px;font-size:calc(clamp(15px,1.8vw,22px) * var(--k,1));color:var(--acc);opacity:0;transition:opacity .3s}
+.hl-sec{display:inline-block;margin:clamp(10px,2vh,20px) 0 clamp(6px,1.2vh,12px);padding:3px 14px;background:rgba(6,10,16,.6);border-radius:8px;font-size:calc(clamp(17px,2.1vw,26px) * var(--k,1));color:var(--acc);opacity:0;transition:opacity .3s}
 .hl-sec.in{opacity:1}
 .hl-sub{display:block;font-size:.6em;color:rgba(255,255,255,.8);margin-top:2px}
 .hl b.hl-year{min-width:auto;font-size:.75em;white-space:nowrap}
@@ -529,12 +529,24 @@ const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const fmtNow=()=>{const n=new Date();return `${n.getMonth()+1}月${n.getDate()}日（${WD[n.getDay()]}） ${n.getHours()}:${String(n.getMinutes()).padStart(2,'0')}`};
 /* ---- ニュース：テレビのヘッドラインのように1行ずつ出す ---- */
 function runHeadline(job,gen){
+  if(job.groups){
+    /* 分野ごと：見出しの下に最大8件。長いので、読める速さで1行ずつ出しながら下へ送る */
+    const blocks=[];
+    job.groups.forEach(g=>{
+      blocks.push(mk('div','hl-sec',g.cat));
+      const ol=mk('ol','hl');
+      g.items.forEach((t,i)=>{const li=mk('li');li.append(mk('b','',String(i+1)),mk('span','',t));ol.append(li)});
+      blocks.push(ol);
+    });
+    showList('ニュース','',blocks,gen,{step:1600,secStep:700,after:Math.min(holdMs(),6000),pingpong:false});
+    return;
+  }
   const ol=mk('ol','hl');
   job.items.forEach((t,i)=>{const li=mk('li');li.append(mk('b','',String(i+1)),mk('span','',t));ol.append(li)});
   showList('ニュース','',[ol],gen);
 }
 /* 見出し付きのリストを、1行ずつ出して、はみ出したら上下に送りながら見せる（ニュース・今日は何の日で共通） */
-function showList(tag,tagCls,blocks,gen){
+function showList(tag,tagCls,blocks,gen,opt={}){
   const ov=$('#ov');ov.textContent='';
   ov.style.setProperty('--k',Math.max(.6,Math.min(1.6,(+(S.tk||{}).size||100)/100)));
   const head=mk('div','hl-head');head.append(mk('span','hl-tag'+(tagCls?' '+tagCls:''),tag),mk('span','hl-time',fmtNow()));
@@ -543,15 +555,16 @@ function showList(tag,tagCls,blocks,gen){
   ov.classList.add('on');document.body.classList.add('ovon');
   const lis=[...wrap.querySelectorAll('.hl > li, .hl-sec')];
   /* 出てきた行が画面の下からはみ出したら、全体を少し上に送って見えるようにする */
-  lis.forEach((li,i)=>ovT.push(setTimeout(()=>{
+  let at=450;
+  lis.forEach(li=>{ovT.push(setTimeout(()=>{
     li.classList.add('in');
     const over=li.offsetTop+li.offsetHeight-view.clientHeight+8;
     if(over>0)wrap.style.transform=`translateY(${-over}px)`;
-  },450+i*420)));
+  },at));at+=li.classList.contains('hl-sec')?(opt.secStep||420):(opt.step||420)});
   /* 全部出たあと：はみ出している分を、表示秒数の間ゆっくり上下に往復して見せる */
   ovT.push(setTimeout(()=>{
-    const hold=holdMs(),over=wrap.scrollHeight-view.clientHeight+8;
-    if(over>8&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const hold=opt.after||holdMs(),over=wrap.scrollHeight-view.clientHeight+8;
+    if(opt.pingpong!==false&&over>8&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
       wrap.style.transition='none';wrap.style.transform=`translateY(${-over}px)`;
       const leg=Math.max(3500,over/45*1000),legs=Math.max(1,Math.floor(hold/leg));
       const frames=[];
@@ -563,7 +576,7 @@ function showList(tag,tagCls,blocks,gen){
       wrap.animate(frames,{duration:hold,fill:'forwards'});
     }
     ovT.push(setTimeout(()=>jobDone(gen),hold));
-  },450+lis.length*420));
+  },at));
 }
 
 /* ---- 今日は何の日（ウィキペディアの「12月14日」のページから） ---- */
@@ -1089,6 +1102,17 @@ function flowNews(now){
   if(!NEWS.items.length){newsWant=true;askNews();return}
   newsWant=false;
   const nw=(S.tk||{}).nw||'headline';
+  if(nw==='headline'){
+    /* チェックした分野ごとに8件ずつ（分野は【国内】のような頭の印で見分ける） */
+    const order=[],by={};
+    NEWS.items.forEach(t=>{
+      const m=String(t).match(/^【([^】]{1,8})】\s*(.*)$/),cat=m?m[1]:'ニュース',tx=m?m[2]:String(t);
+      if(!by[cat]){by[cat]=[];order.push(cat)}
+      by[cat].push(tx);
+    });
+    enqueue({type:'headline',groups:order.map(c=>({cat:c,items:by[c].slice(0,8)}))},now);
+    return;
+  }
   const cnt=nw==='headline'?Math.min(8,NEWS.items.length):Math.min(5,NEWS.items.length);
   const pick=[];for(let k=0;k<cnt;k++){pick.push(NEWS.items[newsPos%NEWS.items.length]);newsPos++}
   if(nw==='headline')enqueue({type:'headline',items:pick},now);
