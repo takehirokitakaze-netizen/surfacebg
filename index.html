@@ -1023,6 +1023,23 @@ function runCmd(m){
     return;
   }
   if(c==='preview'){if(m.what==='news')flowNews(true);else showWeather(true);return}
+  if(c==='playin'){
+    /* 再生リストの窓から：そのリストに切り替えて、選んだ動画から流す（あとはそのリストの続き） */
+    const e=parseYT(String(m.url||''))[0];if(!e||!L(m.list))return;
+    if(screenOff)setScreen(false);
+    /* 手元の写し（M）も先に書き換えておく。ネットから戻ってくる前に、元のリストへ戻されないように */
+    if(m.list!==S.active){
+      S.active=m.list;setAt('active',m.list);dbPut('active',m.list);
+      if(prevSig)prevSig.active=m.list;
+    }
+    if(S.rot.on){S.rot.on=false;setAt('rot/on',false);dbPut('rot/on',false);armRot();if(prevSig)prevSig.rot=JSON.stringify(S.rot)}
+    syncYt();save();if(prevSig)prevSig.urls=S.yt;
+    if(mode==='yt'&&yt){
+      const k=ek(e);ytQ=parseYT(S.yt).filter(x=>ek(x)!==k);if(S.shuffle)shuffleArr(ytQ);
+      ytQ.unshift(e);ytI=-1;ytNext();
+    }else{ytFirst=e;startYT()}
+    sendStatus();return;
+  }
   if(c==='play'){
     const e=parseYT(String(m.url||''))[0];if(!e)return;
     if(screenOff)setScreen(false);
