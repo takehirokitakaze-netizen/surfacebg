@@ -470,6 +470,7 @@ let wTimer=null;
 function schedule(){clearInterval(wTimer);wTimer=setInterval(showWeather,Math.max(1,S.every)*60000)}
 async function showWeather(now){
   if(screenOff)return;
+  if(!now&&S.quiet)return;  /* 自動表示オフ中は、手で出したときだけ */
   if(!W||Date.now()-W.at>30*60000)await loadWeather();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const st=reduce?'panel':((S.tk||{}).wx||'board');
@@ -507,6 +508,7 @@ const tkQ=[];let tkBusy=false,tkAnim=null,tkGen=0,ovT=[];
 /* now=true のとき（リモコンで頼まれたとき）は、表示中のものを打ち切って、すぐに出す */
 function enqueue(job,now){
   if(screenOff)return;
+  if(!now&&S.quiet)return;
   if(now){
     tkQ.length=0;
     job.keep=$('#ticker').classList.contains('on');
@@ -930,6 +932,9 @@ function ccToggle(){
   sndShow(off?'字幕をオフにしました（この動画は次からもオフ）':'字幕をオンにしました');
 }
 
+/* 自動表示をオフにしたとき：待っている分は捨てて、出ている途中のものも閉じる */
+function quietNow(){tkQ.length=0;stopCur();hideAll();tkGen++;tkBusy=false;const p=$('#weather');p.classList.remove('on')}
+
 /* 動画タイトルを画面の左上に出しっぱなしにする（リモコンでオン／オフ） */
 function showVTitle(t){
   const el=$('#vtitle');
@@ -998,6 +1003,7 @@ function runCmd(m){
   if(c==='newsflow'){flowNews(true);return}
   if(c==='anniv'){flowAnniv(true);return}
   if(c==='cc'){ccToggle();return}
+  if(c==='quiet'){S.quiet=!S.quiet;if(S.quiet)quietNow();dbPut('view/quiet',S.quiet||null);sndShow(S.quiet?'天気・ニュースの自動表示を止めました':'天気・ニュースの自動表示を再開します');return}
   if(c==='sound'){S.snd={on:!(S.snd&&S.snd.on),vol:(S.snd&&S.snd.vol)||40};sndBlocked=false;applySnd();saveSnd();sndShow(S.snd.on?'🔊 音を出します（音量 '+S.snd.vol+'）':'🔇 音を消しました');return}
   if(c==='vol'){
     const v=Math.max(0,Math.min(100,((S.snd&&S.snd.vol)||40)+(+m.d||0)));
@@ -1048,6 +1054,7 @@ function applyM(){
   if(m.tk)S.tk={pos:m.tk.pos||'bottom',size:+m.tk.size||100,speed:m.tk.speed||'normal',wx:m.tk.wx||'board',nw:m.tk.nw||'headline',hold:+m.tk.hold||10};
   if(m.freq){S.every=+m.freq.wx||S.every;S.news=m.freq.news!==false;S.newsEvery=+m.freq.newsEvery||S.newsEvery;S.anniv=m.freq.anniv!==false;S.annivEvery=+m.freq.annivEvery||S.annivEvery||30}
   S.vtitle=!!(m.view&&m.view.title);showVTitle();
+  {const q=!!(m.view&&m.view.quiet);if(q!==!!S.quiet){S.quiet=q;if(q)quietNow()}}
   document.body.classList.toggle('fitc',!!(m.view&&m.view.fit==='contain'));
   {const n={on:!!(m.snd&&m.snd.on),vol:Math.max(0,Math.min(100,m.snd&&m.snd.vol!=null?+m.snd.vol:40))};
    if(!S.snd||S.snd.on!==n.on||S.snd.vol!==n.vol){S.snd=n;applySnd()}}
