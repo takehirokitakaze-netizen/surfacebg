@@ -145,10 +145,18 @@ body.ovon #clock{opacity:0}.lo{color:#a9d4ff!important}
 #cap.on{opacity:1}
 #vtitle{position:fixed;top:clamp(16px,4vh,44px);left:clamp(16px,4vw,52px);max-width:52vw;padding:6px 14px;border-radius:10px;background:rgba(6,10,16,.38);font-size:clamp(15px,1.7vw,22px);line-height:1.4;text-shadow:0 1px 8px rgba(0,0,0,.7);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:0;transition:opacity .8s;pointer-events:none}
 #vtitle.on{opacity:1}
+/* PCのちょいリモコンと同じメニューを、Surfaceの右側にも出す（操作はPCのキーで） */
+#rmenu{position:fixed;right:clamp(16px,3vw,44px);top:50%;transform:translate(16px,-50%);min-width:min(380px,40vw);max-width:46vw;padding:16px 10px 12px;border-radius:16px;background:rgba(10,15,22,.82);backdrop-filter:blur(6px);border:1px solid rgba(255,211,107,.55);box-shadow:0 10px 40px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:30}
+#rmenu.on{opacity:1;transform:translate(0,-50%)}
+#rmenu .h{font-size:clamp(13px,1.3vw,17px);color:rgba(255,255,255,.6);padding:0 14px 8px}
+#rmenu .r{display:flex;gap:14px;align-items:baseline;padding:7px 14px;font-size:clamp(16px,1.8vw,24px);font-weight:600}
+#rmenu .r b{min-width:1.3em;color:#ffd36b;text-align:center}
+#rmenu .f{font-size:clamp(12px,1.2vw,16px);color:rgba(255,255,255,.6);padding:10px 14px 0;border-top:1px solid rgba(255,255,255,.15);margin-top:8px;line-height:1.7}
 body.ovon #vtitle,body.tk:not(.tkb) #vtitle{opacity:0}
 </style>
 <div id="cap"></div>
 <div id="vtitle"></div>
+<div id="rmenu"></div>
 
 <style>
 #bar{position:fixed;top:clamp(16px,4vh,40px);left:clamp(16px,4vw,48px);display:flex;flex-wrap:wrap;gap:10px;opacity:0;transition:opacity .4s;pointer-events:none}
@@ -995,8 +1003,28 @@ function setScreen(off){
   sendStatus();
 }
 /* ---- リモコンからの一回きりの指示 ---- */
+let rmenuT=null;
+function rmenuHide(){clearTimeout(rmenuT);$('#rmenu').classList.remove('on')}
+function rmenuShow(items,step){
+  const el=$('#rmenu');el.textContent='';
+  const h=document.createElement('div');h.className='h';h.textContent='風景リモコン（PCのキーで選んでください）';el.append(h);
+  (Array.isArray(items)?items:[]).slice(0,20).forEach(x=>{
+    const r=document.createElement('div');r.className='r';
+    const b=document.createElement('b');b.textContent=String(x[0]||'・');
+    const t=document.createElement('span');t.textContent=String(x[1]||'');
+    r.append(b,t);el.append(r);
+  });
+  const f=document.createElement('div');f.className='f';
+  f.textContent=`←→ ${+step||10}秒戻す／送る　↑↓ 音量　Esc 閉じる`;el.append(f);
+  el.classList.add('on');
+  clearTimeout(rmenuT);rmenuT=setTimeout(rmenuHide,30000);  /* 閉じる知らせが届かなくても、30秒で消える */
+}
 function runCmd(m){
   const c=m.c;
+  if(c==='menu'){rmenuShow(m.items,m.step);return}
+  if(c==='menu_off'){rmenuHide();return}
+  if(c==='toast'){sndShow(String(m.t||''));return}
+  if(!['seek','vol','newsreq'].includes(c))rmenuHide();  /* 何か選ばれたらメニューは閉じる */
   if(c==='screenoff'){setScreen(true);return}
   if(c==='screenon'){setScreen(false);return}
   if(c==='next'){if(!screenOff)playNext();return}
